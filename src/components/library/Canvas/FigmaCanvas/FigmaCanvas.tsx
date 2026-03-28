@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { AnalogClock } from '@/components/library/Clock/AnalogClock/AnalogClock';
+import { DateCalendar } from '@/components/library/Calendar/DateCalendar/DateCalendar';
 
 // ─── Mini draggable card that lives inside the demo canvas ───────────────────
 
@@ -9,6 +11,12 @@ interface DraggableCardProps {
   initialY: number;
   canvasScale: number;
   label: string;
+  initialFrameScale: number;
+  minFrameScale?: number;
+  maxFrameScale?: number;
+  selectionRadius?: number;
+  selected: boolean;
+  onSelect: () => void;
   children: React.ReactNode;
 }
 
@@ -17,42 +25,148 @@ const DraggableCard: React.FC<DraggableCardProps> = ({
   initialY,
   canvasScale,
   label,
+  initialFrameScale,
+  minFrameScale = 0.35,
+  maxFrameScale = 1.15,
+  selectionRadius = 10,
+  selected,
+  onSelect,
   children,
 }) => {
   const [pos, setPos] = useState({ x: initialX, y: initialY });
   const [dragging, setDragging] = useState(false);
-  const dragStart = useRef({ mouseX: 0, mouseY: 0, cardX: 0, cardY: 0 });
+  const [resizeHandle, setResizeHandle] = useState<null | 'nw' | 'ne' | 'sw' | 'se'>(null);
+  const [frameScale, setFrameScale] = useState(initialFrameScale);
+  const [contentSize, setContentSize] = useState({ width: 1, height: 1 });
+  const contentRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef({
+    mouseX: 0,
+    mouseY: 0,
+    cardX: 0,
+    cardY: 0,
+    frameScale: initialFrameScale,
+  });
+
+  const frameWidth = contentSize.width;
+  const frameHeight = contentSize.height;
+  const showSelection = selected || dragging || !!resizeHandle;
+  const scaledSelectionRadius = selectionRadius * frameScale;
+
+  useEffect(() => {
+    const node = contentRef.current;
+    if (!node) return;
+
+    const measure = () => {
+      const width = Math.max(node.scrollWidth, node.offsetWidth, 1);
+      const height = Math.max(node.scrollHeight, node.offsetHeight, 1);
+      setContentSize({ width, height });
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      measure();
+    });
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [children]);
 
   const onMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
       e.preventDefault();
+      onSelect();
       setDragging(true);
       dragStart.current = {
         mouseX: e.clientX,
         mouseY: e.clientY,
         cardX: pos.x,
         cardY: pos.y,
+        frameScale,
       };
     },
-    [pos]
+    [frameScale, onSelect, pos]
+  );
+
+  const onResizeHandleMouseDown = useCallback(
+    (handle: 'nw' | 'ne' | 'sw' | 'se') => (e: React.MouseEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      onSelect();
+      setResizeHandle(handle);
+      dragStart.current = {
+        mouseX: e.clientX,
+        mouseY: e.clientY,
+        cardX: pos.x,
+        cardY: pos.y,
+        frameScale,
+      };
+    },
+    [frameScale, onSelect, pos]
   );
 
   useEffect(() => {
-    if (!dragging) return;
+    if (!dragging && !resizeHandle) return;
+
     const onMove = (e: MouseEvent) => {
-      const dx = (e.clientX - dragStart.current.mouseX) / canvasScale;
-      const dy = (e.clientY - dragStart.current.mouseY) / canvasScale;
-      setPos({ x: dragStart.current.cardX + dx, y: dragStart.current.cardY + dy });
+      if (dragging) {
+        const dx = (e.clientX - dragStart.current.mouseX) / canvasScale;
+        const dy = (e.clientY - dragStart.current.mouseY) / canvasScale;
+        setPos({ x: dragStart.current.cardX + dx, y: dragStart.current.cardY + dy });
+        return;
+      }
+
+      if (!resizeHandle) return;
+
+      const horizontalDelta = (e.clientX - dragStart.current.mouseX) / canvasScale;
+      const verticalDelta = (e.clientY - dragStart.current.mouseY) / canvasScale;
+      const signedHorizontal = resizeHandle.includes('e') ? horizontalDelta : -horizontalDelta;
+      const signedVertical = resizeHandle.includes('s') ? verticalDelta : -verticalDelta;
+      const delta = Math.max(signedHorizontal, signedVertical);
+      const nextScale = Math.min(
+        Math.max(
+          dragStart.current.frameScale + delta / Math.max(frameWidth, frameHeight),
+          minFrameScale
+        ),
+        maxFrameScale
+      );
+
+      const deltaWidth = frameWidth * (nextScale - dragStart.current.frameScale);
+      const deltaHeight = frameHeight * (nextScale - dragStart.current.frameScale);
+
+      let nextX = dragStart.current.cardX;
+      let nextY = dragStart.current.cardY;
+
+      if (resizeHandle.includes('w')) nextX = dragStart.current.cardX - deltaWidth;
+      if (resizeHandle.includes('n')) nextY = dragStart.current.cardY - deltaHeight;
+
+      setFrameScale(nextScale);
+      setPos({ x: nextX, y: nextY });
     };
-    const onUp = () => setDragging(false);
+
+    const onUp = () => {
+      setDragging(false);
+      setResizeHandle(null);
+    };
+
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [dragging, canvasScale]);
+  }, [
+    canvasScale,
+    dragging,
+    frameHeight,
+    frameWidth,
+    maxFrameScale,
+    minFrameScale,
+    resizeHandle,
+  ]);
 
   return (
     <div
@@ -64,7 +178,9 @@ const DraggableCard: React.FC<DraggableCardProps> = ({
         top: pos.y,
         cursor: dragging ? 'grabbing' : 'grab',
         userSelect: 'none',
-        zIndex: dragging ? 100 : 1,
+        zIndex: showSelection ? 100 : 1,
+        width: frameWidth * frameScale,
+        height: frameHeight * frameScale,
       }}
     >
       {/* Figma-style frame label above the card */}
@@ -74,7 +190,7 @@ const DraggableCard: React.FC<DraggableCardProps> = ({
           top: -18,
           left: 0,
           fontSize: 10,
-          color: dragging ? '#0d99ff' : '#888',
+          color: showSelection ? '#0d99ff' : '#888',
           fontFamily: 'monospace',
           whiteSpace: 'nowrap',
           pointerEvents: 'none',
@@ -85,13 +201,13 @@ const DraggableCard: React.FC<DraggableCardProps> = ({
       </div>
 
       {/* Blue selection border when dragging */}
-      {dragging && (
+      {showSelection && (
         <div
           style={{
             position: 'absolute',
             inset: -2,
             border: '1.5px solid #0d99ff',
-            borderRadius: 10,
+            borderRadius: scaledSelectionRadius,
             pointerEvents: 'none',
             zIndex: 10,
           }}
@@ -99,15 +215,16 @@ const DraggableCard: React.FC<DraggableCardProps> = ({
       )}
 
       {/* Corner resize handles when dragging */}
-      {dragging &&
+      {showSelection &&
         [
-          { top: -4, left: -4 },
-          { top: -4, right: -4 },
-          { bottom: -4, left: -4 },
-          { bottom: -4, right: -4 },
-        ].map((style, i) => (
+          { handle: 'nw' as const, top: -4, left: -4, cursor: 'nwse-resize' },
+          { handle: 'ne' as const, top: -4, right: -4, cursor: 'nesw-resize' },
+          { handle: 'sw' as const, bottom: -4, left: -4, cursor: 'nesw-resize' },
+          { handle: 'se' as const, bottom: -4, right: -4, cursor: 'nwse-resize' },
+        ].map(({ handle, cursor, ...style }) => (
           <div
-            key={i}
+            key={handle}
+            onMouseDown={onResizeHandleMouseDown(handle)}
             style={{
               position: 'absolute',
               width: 7,
@@ -115,14 +232,28 @@ const DraggableCard: React.FC<DraggableCardProps> = ({
               background: '#fff',
               border: '1.5px solid #0d99ff',
               borderRadius: 2,
-              pointerEvents: 'none',
+              cursor,
               zIndex: 11,
               ...style,
             }}
           />
         ))}
 
-      {children}
+      <div
+        ref={contentRef}
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          display: 'inline-block',
+          width: 'max-content',
+          height: 'max-content',
+          transform: `scale(${frameScale})`,
+          transformOrigin: 'top left',
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 };
@@ -133,6 +264,7 @@ export const FigmaCanvas: React.FC = () => {
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const isPanningRef = useRef(false);
@@ -173,6 +305,7 @@ export const FigmaCanvas: React.FC = () => {
     const target = e.target as HTMLElement;
     if (target.closest('[data-figma-card]')) return;
     e.preventDefault();
+    setSelectedCardId(null);
     isPanningRef.current = true;
     setIsPanning(true);
     lastPosRef.current = { x: e.clientX, y: e.clientY };
@@ -215,43 +348,34 @@ export const FigmaCanvas: React.FC = () => {
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       }}
     >
-      {/* ── Title bar ── */}
+      {/* ── Canvas area ── */}
       <div
+        ref={containerRef}
+        onMouseDown={onMouseDown}
         style={{
           position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 36,
-          background: '#2c2c2c',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 12px',
-          zIndex: 20,
-          flexShrink: 0,
+          inset: 0,
+          background: '#f0f0f0',
+          backgroundImage: 'radial-gradient(circle, #c8c8c8 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+          backgroundPosition: `${pan.x % 20}px ${pan.y % 20}px`,
+          overflow: 'hidden',
+          cursor: isPanning ? 'grabbing' : 'default',
         }}
       >
-        {/* macOS traffic lights */}
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {['#ff5f57', '#febc2e', '#28c840'].map((c) => (
-            <div key={c} style={{ width: 10, height: 10, borderRadius: '50%', background: c }} />
-          ))}
-        </div>
-
-        <span style={{ fontSize: 11, color: '#aaa', letterSpacing: '0.04em', fontWeight: 500 }}>
-          Figma Canvas
-        </span>
-
-        {/* Zoom toolbar */}
         <div
           style={{
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            zIndex: 20,
             display: 'flex',
             alignItems: 'center',
-            background: '#3a3a3a',
-            borderRadius: 6,
+            background: 'rgba(24,24,27,0.92)',
+            borderRadius: 8,
             overflow: 'hidden',
             gap: 0,
+            boxShadow: '0 8px 20px rgba(0,0,0,0.18)',
           }}
         >
           {([
@@ -264,13 +388,13 @@ export const FigmaCanvas: React.FC = () => {
               key={i}
               onClick={fn ?? undefined}
               style={{
-                padding: '3px 8px',
+                padding: '5px 9px',
                 background: 'transparent',
-                color: '#ccc',
+                color: '#d4d4d8',
                 border: 'none',
                 fontSize: 11,
                 cursor: fn ? 'pointer' : 'default',
-                minWidth: label.includes('%') ? 36 : 'auto',
+                minWidth: label.includes('%') ? 42 : 'auto',
                 textAlign: 'center',
                 lineHeight: 1.6,
               }}
@@ -279,24 +403,7 @@ export const FigmaCanvas: React.FC = () => {
             </button>
           ))}
         </div>
-      </div>
 
-      {/* ── Canvas area ── */}
-      <div
-        ref={containerRef}
-        onMouseDown={onMouseDown}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          top: 36,
-          background: '#f0f0f0',
-          backgroundImage: 'radial-gradient(circle, #c8c8c8 1px, transparent 1px)',
-          backgroundSize: '20px 20px',
-          backgroundPosition: `${pan.x % 20}px ${pan.y % 20}px`,
-          overflow: 'hidden',
-          cursor: isPanning ? 'grabbing' : 'default',
-        }}
-      >
         {/* World transform layer */}
         <div
           style={{
@@ -309,124 +416,51 @@ export const FigmaCanvas: React.FC = () => {
             transformOrigin: '0 0',
           }}
         >
-          {/* Card 1 — primary button */}
+          {/* Component 1 — Analog Clock V1 */}
           <DraggableCard
-            initialX={32}
-            initialY={40}
+            initialX={18}
+            initialY={18}
             canvasScale={scale}
-            label="Button / Primary"
+            label="Clock / Analog V1"
+            initialFrameScale={0.5}
+            minFrameScale={0.38}
+            maxFrameScale={0.78}
+            selectionRadius={64}
+            selected={selectedCardId === 'analog-clock-v1'}
+            onSelect={() => setSelectedCardId('analog-clock-v1')}
           >
             <div
               style={{
-                width: 160,
-                background: '#fff',
-                borderRadius: 8,
-                boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
-                padding: '16px 18px',
-              }}
-            >
-              <div style={{ fontSize: 10, color: '#bbb', marginBottom: 10, fontFamily: 'monospace' }}>
-                variant: primary
-              </div>
-              <button
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  width: '100%',
-                  padding: '7px 0',
-                  background: '#000',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Button
-              </button>
-            </div>
-          </DraggableCard>
-
-          {/* Card 2 — outlined button */}
-          <DraggableCard
-            initialX={232}
-            initialY={40}
-            canvasScale={scale}
-            label="Button / Outlined"
-          >
-            <div
-              style={{
-                width: 160,
-                background: '#fff',
-                borderRadius: 8,
-                boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
-                padding: '16px 18px',
-              }}
-            >
-              <div style={{ fontSize: 10, color: '#bbb', marginBottom: 10, fontFamily: 'monospace' }}>
-                variant: outlined
-              </div>
-              <button
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  width: '100%',
-                  padding: '7px 0',
-                  background: 'transparent',
-                  color: '#000',
-                  border: '1.5px solid #000',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Button
-              </button>
-            </div>
-          </DraggableCard>
-
-          {/* Card 3 — badge / tag */}
-          <DraggableCard
-            initialX={130}
-            initialY={155}
-            canvasScale={scale}
-            label="Badge / Status"
-          >
-            <div
-              style={{
-                background: '#fff',
-                borderRadius: 8,
-                boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
-                padding: '14px 18px',
                 display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
-              <div style={{ fontSize: 10, color: '#bbb', fontFamily: 'monospace' }}>
-                status: badges
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                {[
-                  { label: 'Live', bg: '#dcfce7', color: '#16a34a' },
-                  { label: 'Draft', bg: '#fef9c3', color: '#ca8a04' },
-                  { label: 'Error', bg: '#fee2e2', color: '#dc2626' },
-                ].map(({ label, bg, color }) => (
-                  <span
-                    key={label}
-                    style={{
-                      padding: '3px 8px',
-                      borderRadius: 999,
-                      background: bg,
-                      color,
-                      fontSize: 11,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
+              <AnalogClock />
+            </div>
+          </DraggableCard>
+
+          {/* Component 2 — Date Calendar */}
+          <DraggableCard
+            initialX={250}
+            initialY={88}
+            canvasScale={scale}
+            label="Calendar / Date"
+            initialFrameScale={0.66}
+            minFrameScale={0.5}
+            maxFrameScale={0.96}
+            selectionRadius={20}
+            selected={selectedCardId === 'date-calendar'}
+            onSelect={() => setSelectedCardId('date-calendar')}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'flex-start',
+              }}
+            >
+              <DateCalendar />
             </div>
           </DraggableCard>
         </div>
