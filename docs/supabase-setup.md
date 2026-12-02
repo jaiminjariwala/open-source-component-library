@@ -6,7 +6,7 @@
 
 ## 2. Add local environment variables
 
-Create `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/.env.local` with:
+Create `.env.local` with:
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=your_project_url
@@ -20,26 +20,26 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 For a brand-new Supabase project:
 
 1. Open `SQL Editor`.
-2. Open `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/supabase/schema.sql`.
+2. Open `supabase/schema.sql`.
 3. Run the full file.
 
 For an existing Supabase project that already has the community tables:
 
 1. Open `SQL Editor`.
-2. Open `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/supabase/auth-upgrade.sql`.
+2. Open `supabase/auth-upgrade.sql`.
 3. Run the full file.
 
 If you also want likes, bookmarks, forks, and version history on an older project, run:
 
-1. `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/supabase/community-features.sql`
+1. `supabase/community-features.sql`
 
 If your project already has version history and you want restore actions to mark an older version as current without creating a new version row, run:
 
-1. `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/supabase/version-history-upgrade.sql`
+1. `supabase/version-history-upgrade.sql`
 
 If you want your main account to be able to delete any community component from the UI, run:
 
-1. `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/supabase/community-admins.sql`
+1. `supabase/community-admins.sql`
 
 Before you run it, replace:
 
@@ -49,7 +49,7 @@ with the email address of the account that should have admin delete access.
 
 If you already ran an older Clerk-oriented migration on this same project, rerun:
 
-1. `/Users/jaiminmukeshjariwala/Documents/PERSONAL-PROJECTS/WEB-DEV/NEXT-JS/component-library/supabase/auth-upgrade.sql`
+1. `supabase/auth-upgrade.sql`
 
 That resets ownership policies back to Supabase `auth.uid()`.
 

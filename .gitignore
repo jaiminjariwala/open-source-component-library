@@ -40,8 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Ignore everything outside this repo
-../*
 
 # Node / Next
 node_modules/
@@ -52,3 +50,6 @@ dist/
 .DS_Store
 # clerk configuration (can include secrets)
 /.clerk/
+
+# Safe configuration template
+!.env.example

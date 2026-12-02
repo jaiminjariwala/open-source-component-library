@@ -1,4 +1,4 @@
-# Component Library
+# Open Source Component Library
 
 A curated component showcase that evolved from a static gallery into a three-pane community workspace.
 
@@ -392,3 +392,17 @@ It is now a component workspace that combines:
 - ownership, bookmarking, forking, and versioning workflows
 
 The app keeps the original design-centric feel while growing into a collaborative component platform.
+
+## Standalone repository
+
+This project was extracted from `jaiminjariwala/NEXT-JS/component-library` with its relevant Git history preserved.
+
+```sh
+git clone https://github.com/jaiminjariwala/open-source-component-library.git
+cd open-source-component-library
+npm ci
+cp .env.example .env.local
+npm run dev
+```
+
+Configure Supabase using `docs/supabase-setup.md`. The existing Vercel project should connect to this repository with the Root Directory left empty (repository root); retain its existing environment variables and domain.
