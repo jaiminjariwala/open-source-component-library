@@ -801,9 +801,13 @@ export default function ContactPage() {
 
     const processed = await Promise.all(
       files.map(async (file, index) => {
+        // Compare original bytes so image compression cannot hide duplicates.
+        const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+        const sourceFingerprint = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
         const isImage = file.type.startsWith("image/");
         const finalFile = isImage ? await compressImage(file) : file;
         return {
+          sourceFingerprint,
           id: \`\${file.name}-\${file.size}-\${Date.now()}-\${index}\`,
           file: finalFile,
           isImage,
@@ -812,7 +816,21 @@ export default function ContactPage() {
       })
     );
 
-    setAttachments((prev) => [...prev, ...processed]);
+    setAttachments((prev) => {
+      let next = [...prev];
+      for (const candidate of processed) {
+        const existing = next.find((attachment) => attachment.sourceFingerprint === candidate.sourceFingerprint);
+        if (existing) {
+          // Reuse the original preview and move it to the front of the pin stack.
+          URL.revokeObjectURL(candidate.previewUrl);
+          next = next.filter((attachment) => attachment.id !== existing.id);
+          next.push(existing);
+        } else {
+          next.push(candidate);
+        }
+      }
+      return next;
+    });
     if (messageError) setMessageError(false);
   };
 
