@@ -406,3 +406,9 @@ npm run dev
 ```
 
 Configure Supabase using `docs/supabase-setup.md`. The existing Vercel project should connect to this repository with the Root Directory left empty (repository root); retain its existing environment variables and domain.
+
+## Mail card attachments
+
+PDFs show the first page in the paperclip stack and attachment tray. DOCX files render their document pages; legacy Word DOC files use a text preview, with a formatting notice. Click the paperclip to reveal the tray, then click a file to open the complete document in a centered overlay. Escape, the close button, or a backdrop click closes the viewer. Preview parsing stays in the browser; no document is uploaded for conversion.
+
+`npm run dev` and `npm run build` prepare the matching PDF.js worker, fonts, and CMaps under `public/vendor` and synchronize the copyable mail-card source. These generated PDF runtime assets are ignored by Git. When reusing this component in another app, install `pdfjs-dist`, `docx-preview`, and `cfb`, and include `scripts/prepare-pdf-assets.mjs` in that app’s build.

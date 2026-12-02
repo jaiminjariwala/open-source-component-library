@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useContactDraft } from "@/components/ContactDraftContext";
 
 function getFileExt(name = "") {
@@ -43,157 +44,178 @@ function ensurePromiseWithResolversPolyfill() {
   };
 }
 
+const attachmentResources = new WeakMap();
+
+function cssPixels(value, fallback) {
+  const amount = parseFloat(value);
+  if (!Number.isFinite(amount)) return fallback;
+  return amount * (value.endsWith("pt") ? 96 / 72 : value.endsWith("in") ? 96 : 1);
+}
+
+async function legacyWordText(buffer) {
+  const CFB = await import("cfb");
+  const archive = CFB.read(new Uint8Array(buffer), { type: "array" });
+  const stream = CFB.find(archive, "WordDocument");
+  if (!stream) throw new Error("This DOC file cannot be previewed.");
+  const word = new Uint8Array(stream.content);
+  const view = new DataView(word.buffer, word.byteOffset, word.byteLength);
+  if (view.getUint16(10, true) & 0x100) throw new Error("This document is password protected.");
+  const tableName = view.getUint16(10, true) & 0x200 ? "1Table" : "0Table";
+  const table = new Uint8Array(CFB.find(archive, tableName)?.content || []);
+  const tv = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  let offset = 32;
+  offset += 2 + view.getUint16(offset, true) * 2;
+  const longWords = offset + 2;
+  const mainLength = view.getUint32(longWords + 12, true);
+  offset += 2 + view.getUint16(offset, true) * 4;
+  if (view.getUint16(offset, true) <= 33) throw new Error("This older DOC format cannot be previewed.");
+  let clx = view.getUint32(offset + 2 + 33 * 8, true);
+  while (table[clx] === 1) clx += 3 + tv.getUint16(clx + 1, true);
+  if (table[clx] !== 2) throw new Error("The document text could not be read.");
+  const length = tv.getUint32(clx + 1, true);
+  const start = clx + 5;
+  const count = (length - 4) / 12;
+  if (!Number.isInteger(count) || count < 1 || count > 100000) throw new Error("Invalid DOC text table.");
+  let result = "";
+  for (let index = 0; index < count; index++) {
+    const first = tv.getUint32(start + index * 4, true);
+    if (first >= mainLength) break;
+    const size = Math.min(tv.getUint32(start + (index + 1) * 4, true), mainLength) - first;
+    const raw = tv.getUint32(start + 4 * (count + 1) + index * 8 + 2, true);
+    const compressed = Boolean(raw & 0x40000000);
+    const position = (raw & 0x3fffffff) / (compressed ? 2 : 1);
+    result += new TextDecoder(compressed ? "windows-1252" : "utf-16le").decode(word.slice(position, position + size * (compressed ? 1 : 2)));
+  }
+  return result.replace(/\r/g, "\n").replace(/\x07/g, "\t").replace(/[\x00-\x06\x08-\x0b\x0e-\x1f]/g, "").trim();
+}
+
+function wordDocumentHTML(content, styles, legacy = false) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'"><style>html,body{margin:0;padding:0;background:transparent}body{font-family:Arial,sans-serif;color:#171717}main{display:flex;flex-direction:column;align-items:center;gap:20px}section.cp-word{box-sizing:border-box;background:white!important;margin:0!important;flex-shrink:0;overflow:hidden}body.thumbnail section.cp-word:not(:first-of-type){display:none}body.full{padding:20px;background:#e9eaec;box-sizing:border-box}body.full section.cp-word{box-shadow:0 2px 12px #0002}.legacy-page{width:816px;min-height:1056px;padding:72px;font:16px/1.5 Georgia,serif;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}.legacy-page p{margin:0 0 12px}</style>${styles}</head><body class="full${legacy ? " legacy" : ""}"><main>${content}</main></body></html>`;
+}
+
+function getAttachmentResource(file) {
+  let resource = attachmentResources.get(file);
+  if (resource) return resource;
+  resource = (async () => {
+    if (isPdfAttachment(file)) {
+      ensurePromiseWithResolversPolyfill();
+      const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      const base = `/vendor/pdfjs-${pdfjs.version}/`;
+      pdfjs.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.mjs`;
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: `${base}cmaps/`, cMapPacked: true, standardFontDataUrl: `${base}standard_fonts/`, wasmUrl: `${base}wasm/`, isEvalSupported: false }).promise;
+      const page = await pdf.getPage(1);
+      const viewport = page.getViewport({ scale: 1 });
+      return { kind: "pdf", pdf, width: viewport.width, height: viewport.height };
+    }
+    if (isWordAttachment(file)) {
+      if (getFileExt(file.name) === "DOC") {
+        const text = await legacyWordText(await file.arrayBuffer());
+        if (!text) throw new Error("No readable text was found in this DOC file.");
+        const page = document.createElement("section");
+        page.className = "cp-word legacy-page";
+        page.textContent = text;
+        return { kind: "word", html: wordDocumentHTML(page.outerHTML, "", true), width: 816, height: 1056, legacy: true };
+      }
+      const { renderAsync } = await import("docx-preview");
+      const doc = document.implementation.createHTMLDocument("");
+      const content = doc.createElement("div");
+      const styles = doc.createElement("div");
+      await renderAsync(await file.arrayBuffer(), content, styles, { className: "cp-word", inWrapper: false, useBase64URL: true, renderAltChunks: false, ignoreLastRenderedPageBreak: false });
+      const page = content.querySelector("section");
+      if (!page) throw new Error("No document pages could be rendered.");
+      return { kind: "word", html: wordDocumentHTML(content.innerHTML, styles.innerHTML), width: cssPixels(page.style.width, 816), height: cssPixels(page.style.minHeight || page.style.height, 1056) };
+    }
+    return { kind: "image" };
+  })();
+  attachmentResources.set(file, resource);
+  return resource;
+}
+
+function releaseAttachment(attachment) {
+  if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+  const resource = attachmentResources.get(attachment.file);
+  if (resource) void resource.then((data) => data.pdf?.destroy()).catch(() => {});
+  attachmentResources.delete(attachment.file);
+}
+
+function useAttachmentResource(attachment) {
+  const [state, setState] = useState({ data: null, error: "" });
+  useEffect(() => {
+    let active = true;
+    setState({ data: null, error: "" });
+    getAttachmentResource(attachment.file).then((data) => { if (active) setState({ data, error: "" }); }).catch((error) => { if (active) setState({ data: null, error: error.message || "Preview unavailable" }); });
+    return () => { active = false; };
+  }, [attachment.file]);
+  return state;
+}
+
+function PdfAttachmentPage({ resource, number = 1, thumbnail = false }) {
+  const host = useRef(null);
+  const canvas = useRef(null);
+  useEffect(() => {
+    let active = true;
+    let task;
+    const observer = new IntersectionObserver(async ([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      try {
+        const page = await resource.pdf.getPage(number);
+        if (!active) return;
+        const view = page.getViewport({ scale: (thumbnail ? 360 : 1200) / page.getViewport({ scale: 1 }).width });
+        const target = canvas.current;
+        target.width = Math.ceil(view.width); target.height = Math.ceil(view.height);
+        task = page.render({ canvas: target, canvasContext: target.getContext("2d", { alpha: false }), viewport: view });
+        await task.promise;
+        if (active) target.dataset.rendered = "true";
+      } catch (error) {
+        if (active && error.name !== "RenderingCancelledException") host.current.dataset.error = "true";
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(host.current);
+    return () => { active = false; observer.disconnect(); task?.cancel(); };
+  }, [resource, number, thumbnail]);
+  return <div ref={host} className="cp-pdf-page" style={{ aspectRatio: `${resource.width} / ${resource.height}` }}><canvas ref={canvas} aria-label={`Page ${number}`} role="img" /></div>;
+}
+
+function WordAttachmentPage({ resource, thumbnail = false }) {
+  const host = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(host.current); return () => observer.disconnect();
+  }, []);
+  const naturalWidth = resource.width + (thumbnail ? 0 : 40);
+  const scale = width ? Math.min(1, width / naturalWidth) : 1;
+  const html = thumbnail ? resource.html.replace('class="full', 'class="thumbnail') : resource.html;
+  return <div ref={host} className={thumbnail ? "cp-word-thumbnail" : "cp-word-full"} style={thumbnail ? { aspectRatio: `${resource.width} / ${resource.height}` } : undefined}>
+    <iframe title={thumbnail ? "Document first page" : "Word document preview"} sandbox="" srcDoc={html} tabIndex={thumbnail ? -1 : 0} style={{ width: thumbnail ? resource.width : Math.max(naturalWidth, width / scale), height: thumbnail ? resource.height : `calc(100% / ${scale})`, transform: `scale(${scale})`, transformOrigin: "top left", border: 0, pointerEvents: thumbnail ? "none" : "auto" }} />
+  </div>;
+}
+
 function AttachmentPreview({ attachment }) {
-  const [pdfThumb, setPdfThumb] = useState("");
-  const [pdfError, setPdfError] = useState(false);
-  const [docHtml, setDocHtml] = useState("");
-  const [docError, setDocError] = useState(false);
-  const isPdf = isPdfAttachment(attachment.file);
-  const isWord = isWordAttachment(attachment.file);
+  const { data, error } = useAttachmentResource(attachment);
+  if (attachment.isImage && attachment.previewUrl) return <img src={attachment.previewUrl} alt={attachment.file.name} draggable={false} className="h-full w-full object-cover" />;
+  return <div className="cp-document-thumbnail" aria-label={`First page of ${attachment.file.name}`}>
+    {data?.kind === "pdf" ? <PdfAttachmentPage resource={data} thumbnail /> : data?.kind === "word" ? <WordAttachmentPage resource={data} thumbnail /> : <div className="cp-document-placeholder">{error ? <><strong>{getFileExt(attachment.file.name)}</strong><span>Preview unavailable</span></> : <span>Loading preview…</span>}</div>}
+  </div>;
+}
 
+function AttachmentDialog({ attachment, onClose }) {
+  const modal = useRef(null);
+  const { data, error } = useAttachmentResource(attachment);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    let active = true;
-
-    const renderPdfPreview = async () => {
-      if (!isPdf) {
-        setPdfThumb("");
-        setPdfError(false);
-        return;
-      }
-
-      try {
-        ensurePromiseWithResolversPolyfill();
-        let pdfjs;
-        try {
-          pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        } catch {
-          pdfjs = await import("pdfjs-dist/build/pdf.mjs");
-        }
-
-        if (pdfjs?.GlobalWorkerOptions) {
-          pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-        }
-
-        const buffer = await attachment.file.arrayBuffer();
-        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) });
-        const pdf = await loadingTask.promise;
-        const page = await pdf.getPage(1);
-        const baseViewport = page.getViewport({ scale: 1 });
-        const targetWidth = 320;
-        const scale = targetWidth / baseViewport.width;
-        const viewport = page.getViewport({ scale });
-
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        const context = canvas.getContext("2d", { alpha: false, willReadFrequently: false });
-        if (!context) throw new Error("Canvas context unavailable");
-
-        context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: context, viewport, intent: "display" }).promise;
-
-        if (!active) return;
-        setPdfThumb(canvas.toDataURL("image/jpeg", 0.9));
-        setPdfError(false);
-      } catch {
-        if (!active) return;
-        setPdfError(true);
-      }
-    };
-
-    renderPdfPreview();
-    return () => {
-      active = false;
-    };
-  }, [attachment.file, attachment.id, isPdf]);
-
-  useEffect(() => {
-    let active = true;
-
-    const renderWordPreview = async () => {
-      if (!isWord) return;
-
-      try {
-        const mammoth = await import("mammoth/mammoth.browser.js");
-        const buffer = await attachment.file.arrayBuffer();
-        const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
-        if (!active) return;
-        const html = String(result.value || "").trim();
-        setDocHtml(html);
-        setDocError(false);
-      } catch {
-        if (!active) return;
-        setDocError(true);
-      }
-    };
-
-    renderWordPreview();
-    return () => {
-      active = false;
-    };
-  }, [attachment.file, attachment.id, isWord]);
-
-  if (attachment.isImage && attachment.previewUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={attachment.previewUrl}
-        alt={attachment.file.name}
-        draggable={false}
-        className="h-full w-full object-cover"
-      />
-    );
-  }
-
-  if (isPdf && pdfThumb) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={pdfThumb}
-        alt={attachment.file.name}
-        draggable={false}
-        className="h-full w-full object-contain bg-white"
-      />
-    );
-  }
-
-  if (isPdf && !pdfError) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-white text-[11px] font-medium text-[#6a7280]">
-        Loading...
-      </div>
-    );
-  }
-
-  if (isWord) {
-    if (docHtml && !docError) {
-      return (
-        <div className="h-full w-full overflow-hidden bg-white">
-          <div
-            className="doc-thumb-render origin-top-left w-[260%] scale-[0.385] text-[#1f2329]"
-            dangerouslySetInnerHTML={{ __html: docHtml }}
-          />
-        </div>
-      );
-    }
-
-    if (!docError) {
-      return (
-        <div className="flex h-full w-full items-center justify-center bg-white text-[11px] font-medium text-[#6a7280]">
-          Loading...
-        </div>
-      );
-    }
-  }
-
-  return (
-    <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#f5f6f8] to-[#e0e4ea]">
-      <span className="rounded-[6px] bg-white px-[10px] py-[4px] text-[12px] font-semibold tracking-[0.04em] text-[#5d6470]">
-        {getFileExt(attachment.file.name)}
-      </span>
-    </div>
-  );
+    const dialog = modal.current;
+    const overflow = document.body.style.overflow;
+    dialog.showModal(); document.body.style.overflow = "hidden";
+    return () => { dialog.close(); document.body.style.overflow = overflow; };
+  }, []);
+  return createPortal(<dialog ref={modal} className="cp-preview-dialog" aria-label={`Preview ${attachment.file.name}`} onCancel={(event) => { event.preventDefault(); closeRef.current(); }} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeRef.current(); }}>
+    <div className="cp-preview-shell"><header><span title={attachment.file.name}>{attachment.file.name}</span><a href={attachment.previewUrl} download={attachment.file.name}>Download</a><button type="button" onClick={onClose} autoFocus aria-label="Close attachment preview">×</button></header>
+    {data?.legacy && <p className="cp-preview-note">DOC text preview · original formatting may differ</p>}
+    <div className="cp-preview-body">{attachment.isImage ? <img src={attachment.previewUrl} alt={attachment.file.name} /> : error ? <p role="alert">{error} You can download the original above.</p> : !data ? <p role="status">Loading document…</p> : data.kind === "pdf" ? <div className="cp-pdf-pages">{Array.from({ length: data.pdf.numPages }, (_, index) => <PdfAttachmentPage key={index} resource={data} number={index + 1} />)}</div> : <WordAttachmentPage resource={data} />}</div></div>
+  </dialog>, document.body);
 }
 
 // ── shared hand-hint helpers ────────────────────────────────────────────────
@@ -430,6 +452,8 @@ export default function ContactPage() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [previewAttachmentId, setPreviewAttachmentId] = useState(null);
+  const previewAttachment = attachments.find((attachment) => attachment.id === previewAttachmentId);
   const sentinelRef = useRef(null);
   const fileInputRef = useRef(null);
   const addFileBtnRef = useRef(null);
@@ -782,7 +806,7 @@ export default function ContactPage() {
           id: `${file.name}-${file.size}-${Date.now()}-${index}`,
           file: finalFile,
           isImage,
-          previewUrl: isImage ? URL.createObjectURL(finalFile) : "",
+          previewUrl: URL.createObjectURL(finalFile),
         };
       })
     );
@@ -794,7 +818,7 @@ export default function ContactPage() {
   const removeAttachment = (idToRemove) => {
     setAttachments((prev) => {
       const toRemove = prev.find((att) => att.id === idToRemove);
-      if (toRemove?.previewUrl) URL.revokeObjectURL(toRemove.previewUrl);
+      if (toRemove) releaseAttachment(toRemove);
       return prev.filter((att) => att.id !== idToRemove);
     });
   };
@@ -832,7 +856,7 @@ export default function ContactPage() {
   const clearAllAttachments = () => {
     setAttachments((prev) => {
       prev.forEach((att) => {
-        if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+        releaseAttachment(att);
       });
       return [];
     });
@@ -949,6 +973,7 @@ export default function ContactPage() {
     if (!strip) return;
 
     attachmentsDragRef.current.dragging = true;
+    attachmentsDragRef.current.moved = false;
     attachmentsDragRef.current.startX = event.clientX;
     attachmentsDragRef.current.startScrollLeft = strip.scrollLeft;
     setIsDraggingAttachments(true);
@@ -961,6 +986,7 @@ export default function ContactPage() {
       if (!strip || !attachmentsDragRef.current.dragging) return;
 
       const deltaX = event.clientX - attachmentsDragRef.current.startX;
+      if (Math.abs(deltaX) > 5) attachmentsDragRef.current.moved = true;
       strip.scrollLeft = attachmentsDragRef.current.startScrollLeft - deltaX;
       event.preventDefault();
     };
@@ -990,6 +1016,28 @@ export default function ContactPage() {
     <>
       {/* Desktop overrides — bypasses Tailwind JIT for guaranteed rendering */}
       <style>{`
+        .cp-document-thumbnail{width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:5px;box-sizing:border-box}
+        .cp-pdf-page{position:relative;background:#fff;width:100%;max-width:850px;flex-shrink:0;box-shadow:0 2px 12px #0002;overflow:hidden}
+        .cp-pdf-page canvas{display:block;width:100%;height:100%;object-fit:contain}
+        .cp-document-thumbnail>.cp-pdf-page,.cp-word-thumbnail{height:100%;width:auto;max-width:100%;border-radius:5px;background:#fff;box-shadow:0 2px 7px #0003;overflow:hidden;flex-shrink:0}
+        .cp-word-thumbnail iframe{display:block}
+        .cp-document-placeholder{height:100%;aspect-ratio:0.773;border-radius:5px;background:white;box-shadow:0 2px 7px #0002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;font:10px/1.3 Arial,sans-serif;color:#737373;padding:8px;box-sizing:border-box}
+        .cp-preview-dialog{position:fixed;inset:0;margin:auto;width:min(980px,calc(100vw - 32px));height:min(900px,calc(100dvh - 40px));max-width:none;max-height:none;padding:0;border:1px solid #ffffff80;border-radius:14px;background:#e9eaec;color:#171717;box-shadow:0 20px 90px #0005;overflow:hidden}
+        .cp-preview-dialog::backdrop{background:#0007;backdrop-filter:blur(5px)}
+        .cp-preview-shell{height:100%;display:flex;flex-direction:column}
+        .cp-preview-shell>header{display:flex;align-items:center;gap:16px;min-height:54px;padding:0 16px;background:#f8f8f8;border-bottom:1px solid #0001;font:14px/1.3 Arial,sans-serif;flex-shrink:0}
+        .cp-preview-shell>header>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .cp-preview-shell>header>a{color:#156bda;text-decoration:none;font-size:13px}
+        .cp-preview-shell>header>button{width:30px;height:30px;flex-shrink:0;border:0;border-radius:50%;font:24px/1 Arial,sans-serif;background:#e6e6e6;cursor:pointer;color:#333}
+        .cp-preview-shell>header>button:focus-visible{outline:2px solid #1677ee;outline-offset:2px}
+        .cp-preview-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+        .cp-preview-body>img{display:block;max-width:100%;max-height:100%;object-fit:contain;margin:auto}
+        .cp-preview-body>p{padding:32px;text-align:center;font:14px/1.6 Arial,sans-serif}
+        .cp-pdf-pages{display:flex;flex-direction:column;align-items:center;gap:20px;padding:20px}
+        .cp-word-full{height:100%;width:100%;overflow:hidden}
+        .cp-preview-note{margin:0;padding:7px 16px;background:#fff6dc;font:12px/1.4 Arial,sans-serif}
+        @media(prefers-reduced-motion:no-preference){.cp-preview-dialog[open]{animation:cp-preview-enter .18s ease-out}@keyframes cp-preview-enter{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}}
+
         .cp-from-input::placeholder,
         .cp-textarea::placeholder {
           -webkit-text-stroke: 0 transparent !important;
@@ -1051,12 +1099,12 @@ export default function ContactPage() {
             data-sr-skip="true"
           >
             {/* ── Toolbar ── */}
-            <div className="grid grid-cols-[80px_1fr_80px] items-center bg-transparent px-[8px] py-[8px] md:grid-cols-[120px_1fr_120px] md:px-[12px] md:py-[12px]">
+            <div className="grid grid-cols-[72px_1fr_72px] items-center bg-transparent px-[8px] py-[8px] md:grid-cols-[106px_1fr_106px] md:px-[12px] md:py-[12px]">
               <button
                 type="button"
                 onClick={onCancel}
                 disabled={sending}
-                className="h-auto rounded-[7px] border border-[#c9cfda] bg-[#f9f9f8] px-[8px] py-[7px] text-[17px] font-semibold leading-none tracking-[-0.01em] text-[#000000] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(164,174,188,0.32)] transition-transform active:scale-[0.98] disabled:opacity-60 md:h-auto md:rounded-[8px] md:px-[14px] md:py-[9px] md:text-[20px] md:font-semibold md:shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(164,174,188,0.32)]"
+                className="h-auto rounded-[7px] border border-[#c9cfda] bg-[#f9f9f8] px-[6px] py-[7px] text-[17px] font-semibold leading-none tracking-[-0.01em] text-[#000000] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(164,174,188,0.32)] transition-transform active:scale-[0.98] disabled:opacity-60 md:h-auto md:rounded-[8px] md:px-[10px] md:py-[9px] md:text-[20px] md:font-semibold md:shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(164,174,188,0.32)]"
               >
                 Cancel
               </button>
@@ -1076,7 +1124,7 @@ export default function ContactPage() {
                 type="button"
                 onClick={onSend}
                 disabled={sending}
-                className="h-auto rounded-[7px] border border-[#6f97d9] bg-gradient-to-b from-[#8FC0FF] via-[#5C9CF4] to-[#2F72E2] px-[8px] py-[7px] text-[17px] font-semibold text-[#ffffff] leading-none shadow-[inset_0_1px_0_rgba(255,255,255,0.62),inset_0_-1px_0_rgba(25,67,154,0.45),0_1px_1px_rgba(29,72,157,0.28)] transition-transform active:scale-[0.98] disabled:opacity-60 md:h-auto md:rounded-[8px] md:px-[14px] md:py-[9px] md:text-[20px] md:font-semibold"
+                className="h-auto rounded-[7px] border border-[#6f97d9] bg-gradient-to-b from-[#8FC0FF] via-[#5C9CF4] to-[#2F72E2] px-[6px] py-[7px] text-[17px] font-semibold text-[#ffffff] leading-none shadow-[inset_0_1px_0_rgba(255,255,255,0.62),inset_0_-1px_0_rgba(25,67,154,0.45),0_1px_1px_rgba(29,72,157,0.28)] transition-transform active:scale-[0.98] disabled:opacity-60 md:h-auto md:rounded-[8px] md:px-[10px] md:py-[9px] md:text-[20px] md:font-semibold"
               >
                 {sending ? (
                   <SendingDots />
@@ -1213,7 +1261,7 @@ export default function ContactPage() {
                       return (
                         <div
                           key={att.id}
-                          className="absolute inset-0 overflow-hidden rounded-[4px] bg-white shadow-[0_2px_6px_rgba(0,0,0,0.12)]"
+                          className={`absolute inset-0 overflow-hidden rounded-[4px] ${att.isImage ? "bg-white shadow-[0_2px_6px_rgba(0,0,0,0.12)]" : "bg-transparent"}`}
                           style={{
                             transform: `rotate(${rotate}deg) translate(${shift}px, ${-shift}px)`,
                             zIndex: 10 - index,
@@ -1290,7 +1338,7 @@ export default function ContactPage() {
                     {attachments.map((att) => (
                       <div
                         key={att.id}
-                        className="relative w-[130px] shrink-0 rounded-[8px] border border-[#d2d8e1] bg-white p-[8px] shadow-[0_1px_3px_rgba(0,0,0,0.08)] md:w-[178px]"
+                        className="relative w-[130px] shrink-0 rounded-[8px] bg-transparent p-[8px] md:w-[178px]"
                       >
                         {/* × outside the image, on top-right edge of the card */}
                         <button
@@ -1301,10 +1349,10 @@ export default function ContactPage() {
                         >
                           ×
                         </button>
-                        <div className="h-[82px] w-full overflow-hidden rounded-[5px] bg-white md:h-[112px]">
+                        <button type="button" onClick={() => { if (!attachmentsDragRef.current.moved) setPreviewAttachmentId(att.id); }} aria-label={`Preview ${att.file.name}`} aria-haspopup="dialog" className="block h-[112px] w-full overflow-hidden rounded-[5px] bg-transparent md:h-[154px] focus-visible:outline-2 focus-visible:outline-blue-500">
                           <AttachmentPreview attachment={att} />
-                        </div>
-                        <div className="mt-[6px] text-[12px] font-medium leading-none tracking-[-0.01em] text-[#2d333c]">
+                        </button>
+                        <div title={att.file.name} className="mt-[6px] text-center text-[12px] font-medium leading-snug tracking-[-0.01em] text-[#2d333c]">
                           {finderName(att.file.name)}
                         </div>
                       </div>
@@ -1323,6 +1371,7 @@ export default function ContactPage() {
         </div>
       </div>
 
+      {previewAttachment && <AttachmentDialog key={previewAttachment.id} attachment={previewAttachment} onClose={() => setPreviewAttachmentId(null)} />}
       <AddFileHint addFileBtnRef={addFileBtnRef} sentinelRef={sentinelRef} />
     </>
   );

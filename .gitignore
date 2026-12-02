@@ -53,3 +53,6 @@ dist/
 
 # Safe configuration template
 !.env.example
+
+# Generated matching PDF.js runtime assets
+/public/vendor/
