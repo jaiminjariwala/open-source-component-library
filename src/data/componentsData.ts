@@ -7,6 +7,7 @@ import Card1 from "@/components/library/Card/Card1";
 import FoldingLetters from "@/components/library/Card/FoldingLetters";
 import HireMeLanyard from "@/components/library/Card/HireMeLanyard";
 import ProjectsCurl from "@/components/library/Card/ProjectsCurl";
+import MaskedCardField from "@/components/library/Card/MaskedCardField";
 import SummarySwipeDeck from "@/components/library/Card/SummarySwipeDeck";
 import ContactPage from "@/components/library/Contact/ContactPage";
 import Folder1 from "@/components/library/Folder/Folder1";
@@ -594,6 +595,18 @@ export default Card1;`,
 // See SummarySwipeDeck.tsx for full source`,
       css: `/* No external CSS needed - uses Tailwind classes and framer-motion */`,
       sourcePath: "/code/summary-swipe-deck.tsx.txt",
+    },
+  },
+  {
+    id: "masked-card-field-1",
+    name: "Masked Card Field",
+    category: "Card",
+    component: MaskedCardField,
+    code: {
+      tsx: `'use client';
+// See MaskedCardField.tsx for full source`,
+      css: `/* No external CSS needed - uses Tailwind classes and framer-motion */`,
+      sourcePath: "/code/masked-card-field.tsx.txt",
     },
   },
   {

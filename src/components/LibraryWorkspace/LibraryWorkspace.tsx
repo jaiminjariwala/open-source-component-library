@@ -613,6 +613,7 @@ function getPreviewScale(itemId: string, previewPanelWidth = 0): number {
   switch (itemId) {
     case "card-v1":
       return 0.58;
+    case "masked-card-field-1":
     case "claude-excel-modal-1":
       return 1;
     case "figma-canvas":
