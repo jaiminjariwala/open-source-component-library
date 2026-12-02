@@ -399,6 +399,13 @@ function Short_Stack() {
   return { className: "" };
 }
 
+async function loadContactPreviewModule(name: string) {
+  if (name === "pdfjs-dist/legacy/build/pdf.mjs") return import("pdfjs-dist/legacy/build/pdf.mjs");
+  if (name === "docx-preview") return import("docx-preview");
+  if (name === "cfb") return import("cfb");
+  throw new Error("Unsupported preview dependency");
+}
+
 const livePreviewScope = {
   ...React,
   React,
@@ -422,6 +429,7 @@ const livePreviewScope = {
   MeshLineGeometry,
   MeshLineMaterial,
   createPortal,
+  loadContactPreviewModule,
   showcaseItems: officialShowcaseItems,
 };
 
@@ -508,7 +516,10 @@ function getDeclaredIdentifiers(tsx: string): string[] {
 }
 
 function buildLivePreviewCode(tsx: string): string | null {
-  const sanitizedTsx = stripImports(stripClientDirective(tsx));
+  const sanitizedTsx = stripImports(stripClientDirective(tsx)).replace(
+    /\bimport\(\s*["'](cfb|docx-preview|pdfjs-dist\/legacy\/build\/pdf\.mjs)["']\s*\)/g,
+    'loadContactPreviewModule("$1")'
+  );
   const normalizedTsx = sanitizedTsx
     .replace(/export\s+default\s+function\s+/g, "function ")
     .replace(/export\s+default\s+class\s+/g, "class ")
@@ -522,7 +533,7 @@ function buildLivePreviewCode(tsx: string): string | null {
 
   const renderTarget = normalizedTsx.includes("__DefaultExport__")
     ? "__DefaultExport__"
-    : findRenderTarget(normalizedTsx);
+    : findRenderTarget(sanitizedTsx);
 
   if (!renderTarget) return null;
 
@@ -851,7 +862,6 @@ export function LibraryWorkspace() {
     Boolean(currentUserId) &&
     (isOwnedCommunityItem || isCommunityAdmin);
   const isSearchActive = Boolean(sidebarQuery.trim()) || sidebarFilter !== "all";
-  const selectedItemUpdatedLabel = formatRelativeDate(selectedItem.updatedAt);
 
   const isSandboxPreview = selectedItem.previewMode === "sandbox";
   const displayComponent =
@@ -894,7 +904,6 @@ export function LibraryWorkspace() {
   const hasAssetsTab = Boolean(selectedItem.assets?.length);
   const previewScale = getPreviewScale(selectedItem.id, previewPanelWidth);
   const previewFrameStyle = getPreviewFrameStyle(selectedItem.id);
-  const hasPreviewTopBar = selectedItem.source === "community" || Boolean(currentUserId);
   const previewContentStyle =
     selectedItem.id === "hire-me-lanyard-1"
       ? ({
@@ -2521,105 +2530,16 @@ export function LibraryWorkspace() {
 
         <div ref={contentPanelsRef} className="flex min-w-0 flex-1">
           <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white">
-            {selectedItem.source === "community" ? (
-              <div className="border-b border-black/8 px-4 py-3">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[15px] leading-[1.1] text-black">
-                      {selectedItem.name}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[1.4] text-black/48">
-                      <span>{selectedItem.authorName || "Community"}</span>
-                      <span>{selectedItem.category}</span>
-                      <span>{selectedItem.status || "published"}</span>
-                      {selectedItemUpdatedLabel ? <span>Updated {selectedItemUpdatedLabel}</span> : null}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleReaction("bookmark")}
-                      disabled={
-                        !currentUserId ||
-                        !supportsCommunityFeatureSchema ||
-                        isTogglingReaction === "bookmark"
-                      }
-                      className={`flex items-center gap-1 rounded-lg border px-2 py-[5px] text-[13px] leading-[1.1] transition-all duration-200 ${
-                        selectedItem.viewerHasBookmarked
-                          ? "border-black bg-black text-white"
-                          : "border-black/8 bg-[#F5F5F5] text-black hover:bg-white"
-                      } ${!currentUserId || !supportsCommunityFeatureSchema ? "cursor-not-allowed opacity-45" : ""}`}
-                    >
-                      <Bookmark size={13} strokeWidth={1.8} />
-                      {selectedItem.bookmarkCount ?? 0}
-                    </button>
-                    {currentUserId ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleForkItem(selectedItem)}
-                        disabled={isForkingComponent}
-                        className="flex items-center gap-1 rounded-lg border border-black/8 bg-[#F5F5F5] px-2 py-[5px] text-[13px] leading-[1.1] text-black transition-all duration-200 hover:bg-white"
-                      >
-                        <GitFork size={13} strokeWidth={1.8} />
-                        {isForkingComponent ? "Forking" : "Fork"}
-                      </button>
-                    ) : null}
-                    {canDeleteSelectedCommunityItem ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteComponent(selectedItem)}
-                        className="flex items-center gap-1 rounded-lg border border-black/8 bg-[#F5F5F5] px-2 py-[5px] text-[13px] leading-[1.1] text-black transition-all duration-200 hover:bg-white"
-                      >
-                        Delete
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-                {selectedItem.description ? (
-                  <div className="mt-2 text-[13px] leading-[1.5] text-black/62">
-                    {selectedItem.description}
-                  </div>
-                ) : null}
-                {currentUserId && !isOwnedCommunityItem ? (
-                  <div className="mt-2 text-[12px] leading-[1.5] text-black/48">
-                    Preview only. Save is available only on components you own. Use
-                    Fork to create your own editable copy.
-                  </div>
-                ) : null}
-              </div>
-            ) : currentUserId ? (
-              <div className="border-b border-black/8 px-4 py-3">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[15px] leading-[1.1] text-black">
-                      {selectedItem.name}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[1.4] text-black/48">
-                      <span>{selectedItem.category}</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleForkItem(selectedItem)}
-                    disabled={isForkingComponent}
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-black/8 bg-[#F5F5F5] px-2 py-[5px] text-[13px] leading-[1.1] text-black transition-all duration-200 hover:bg-white"
-                  >
-                    <GitFork size={13} strokeWidth={1.8} />
-                    {isForkingComponent ? "Forking" : "Fork"}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={handleToggleCleanPreviewMode}
-              aria-pressed={isCleanPreviewMode}
-              className={`${elevatedSecondaryButtonClassName} absolute right-4 z-20`}
-              style={{ top: hasPreviewTopBar ? 76 : 16 }}
-            >
-              {isCleanPreviewMode ? "Get back" : "Hide panels"}
-            </button>
+            <div className="absolute right-4 top-4 z-20 flex items-center gap-2" aria-label="Preview controls">
+              {!isCleanPreviewMode && selectedItem.source === "community" ? (
+                <>
+                  <button type="button" onClick={() => void handleToggleReaction("bookmark")} disabled={!currentUserId || !supportsCommunityFeatureSchema || isTogglingReaction === "bookmark"} aria-label="Bookmark component" className={elevatedSecondaryButtonClassName}><Bookmark size={13} strokeWidth={1.8} />{selectedItem.bookmarkCount ?? 0}</button>
+                  {canDeleteSelectedCommunityItem ? <button type="button" onClick={() => void handleDeleteComponent(selectedItem)} className={elevatedSecondaryButtonClassName}>Delete</button> : null}
+                </>
+              ) : null}
+              {!isCleanPreviewMode && currentUserId ? <button type="button" onClick={() => void handleForkItem(selectedItem)} disabled={isForkingComponent} className={`flex items-center gap-1 ${elevatedSecondaryButtonClassName}`}><GitFork size={13} strokeWidth={1.8} />{isForkingComponent ? "Forking" : "Fork"}</button> : null}
+              <button type="button" onClick={handleToggleCleanPreviewMode} aria-pressed={isCleanPreviewMode} className={elevatedSecondaryButtonClassName}>{isCleanPreviewMode ? "Get back" : "Hide panels"}</button>
+            </div>
 
             <div ref={previewPanelRef} className={workspaceStyles.panelScroll}>
               <div className={workspaceStyles.previewCanvas}>
