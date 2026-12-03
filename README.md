@@ -2,6 +2,17 @@
 
 A curated component showcase that evolved from a static gallery into a three-pane community workspace.
 
+[Explore the live playground](https://component-library-six-eta.vercel.app) · Click a preview to watch the full-resolution recording.
+
+| Contact Me (Mail) Card | Folding Letters |
+| --- | --- |
+| [![Contact Me (Mail) Card demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-contact-mail-card_ey1nau.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-contact-mail-card_ey1nau.mp4) | [![Folding Letters demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-folding-letters_pndhej.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-folding-letters_pndhej.mp4) |
+
+| Figma Canvas | Glass Folder |
+| --- | --- |
+| [![Figma Canvas demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-figma-canvas_onuwum.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-figma-canvas_onuwum.mp4) | [![Glass Folder demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-glass-folder_uxjitx.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-glass-folder_uxjitx.mp4) |
+
+
 The project started as a clean, read-only component library for previewing custom UI work. It now supports community-authored components, personal drafts, bookmarks, forks, inline code editing, version history, and Supabase-backed persistence while preserving the original curated component collection.
 
 ## What This Project Is

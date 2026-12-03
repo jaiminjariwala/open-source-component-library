@@ -1,0 +1,58 @@
+{
+  "cloudName": "deodbdaxc",
+  "published": "2026-12-03",
+  "demos": [
+    {
+      "id": "contact-mail-card",
+      "label": "Contact Me (Mail) Card",
+      "publicId": "component-library-contact-mail-card_ey1nau",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-contact-mail-card_ey1nau.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-contact-mail-card_ey1nau.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-contact-mail-card_ey1nau.jpg",
+      "width": 2680,
+      "height": 1784,
+      "durationSeconds": 25.967,
+      "bytes": 5813249,
+      "sha256": "17d7ce4f92bc170917d773c13a59db319a8b65786f528d90038733db96166aaa"
+    },
+    {
+      "id": "folding-letters",
+      "label": "Folding Letters",
+      "publicId": "component-library-folding-letters_pndhej",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-folding-letters_pndhej.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-folding-letters_pndhej.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-folding-letters_pndhej.jpg",
+      "width": 2680,
+      "height": 1784,
+      "durationSeconds": 14,
+      "bytes": 2723638,
+      "sha256": "7dfa87afc1256a2d1973e5d03090ae4cefbdefb279f03441ce9903718b8a8a66"
+    },
+    {
+      "id": "figma-canvas",
+      "label": "Figma Canvas",
+      "publicId": "component-library-figma-canvas_onuwum",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-figma-canvas_onuwum.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-figma-canvas_onuwum.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-figma-canvas_onuwum.jpg",
+      "width": 2680,
+      "height": 1784,
+      "durationSeconds": 10,
+      "bytes": 2598994,
+      "sha256": "cf18065123b56901d1116d0b548e65a7c542dcd0f50c3e4dc766d16c19039cf3"
+    },
+    {
+      "id": "glass-folder",
+      "label": "Glass Folder",
+      "publicId": "component-library-glass-folder_uxjitx",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-glass-folder_uxjitx.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-glass-folder_uxjitx.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-glass-folder_uxjitx.jpg",
+      "width": 2680,
+      "height": 1784,
+      "durationSeconds": 4.967,
+      "bytes": 601196,
+      "sha256": "bcc79dcd6c62b8d95a76345cd1df24cc087fc4e6bf95b61f466c5fb8599e558f"
+    }
+  ]
+}
