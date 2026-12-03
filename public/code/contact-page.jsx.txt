@@ -177,16 +177,16 @@ function PdfAttachmentPage({ resource, number = 1, thumbnail = false }) {
   return <div ref={host} className="cp-pdf-page" style={{ aspectRatio: `${resource.width} / ${resource.height}` }}><canvas ref={canvas} aria-label={`Page ${number}`} role="img" /></div>;
 }
 
-function WordAttachmentPage({ resource, thumbnail = false }) {
+function WordAttachmentPage({ resource, thumbnail = false, plain = false }) {
   const host = useRef(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     observer.observe(host.current); return () => observer.disconnect();
   }, []);
-  const naturalWidth = resource.width + (thumbnail ? 0 : 40);
+  const naturalWidth = resource.width + (thumbnail || plain ? 0 : 40);
   const scale = width ? Math.min(1, width / naturalWidth) : 1;
-  const html = thumbnail ? resource.html.replace('class="full', 'class="thumbnail') : resource.html;
+  const html = thumbnail ? resource.html.replace('class="full', 'class="thumbnail') : plain ? resource.html.replace('</style>', 'body.full{padding:0;background:white}body.full section.cp-word{box-shadow:none}main{gap:0}</style>') : resource.html;
   return <div ref={host} className={thumbnail ? "cp-word-thumbnail" : "cp-word-full"} style={thumbnail ? { aspectRatio: `${resource.width} / ${resource.height}` } : undefined}>
     <iframe title={thumbnail ? "Document first page" : "Word document preview"} sandbox="" srcDoc={html} tabIndex={thumbnail ? -1 : 0} style={{ width: thumbnail ? resource.width : Math.max(naturalWidth, width / scale), height: thumbnail ? resource.height : `calc(100% / ${scale})`, transform: `scale(${scale})`, transformOrigin: "top left", border: 0, pointerEvents: thumbnail ? "none" : "auto" }} />
   </div>;
@@ -202,19 +202,69 @@ function AttachmentPreview({ attachment }) {
 
 function AttachmentDialog({ attachment, onClose }) {
   const modal = useRef(null);
+  const documentView = useRef(null);
   const { data, error } = useAttachmentResource(attachment);
+  const [imageAspect, setImageAspect] = useState(22 / 17);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const aspect = data?.width && data?.height ? data.height / data.width : imageAspect;
+
   useEffect(() => {
     const dialog = modal.current;
+    const viewport = documentView.current;
+    const content = viewport.firstElementChild;
+    let zoom = 1;
+    let gestureStartZoom = 1;
+    const zoomAt = (next, clientX, clientY) => {
+      const scale = Math.min(3, Math.max(0.6, next));
+      if (scale === zoom) return;
+      const before = viewport.getBoundingClientRect();
+      const anchorX = Number.isFinite(clientX) ? clientX : before.left + before.width / 2;
+      const anchorY = Number.isFinite(clientY) ? clientY : before.top + before.height / 2;
+      const x = viewport.scrollLeft + anchorX - before.left;
+      const y = viewport.scrollTop + anchorY - before.top;
+      const width = content.getBoundingClientRect().width;
+      zoom = scale;
+      dialog.style.setProperty("--cp-preview-zoom", String(zoom));
+      const after = viewport.getBoundingClientRect();
+      const ratio = content.getBoundingClientRect().width / width;
+      viewport.scrollTo(x * ratio - (anchorX - after.left), y * ratio - (anchorY - after.top));
+    };
+    const wheel = (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+      zoomAt(zoom * Math.exp(-event.deltaY * unit / 250), event.clientX, event.clientY);
+    };
+    const gestureStart = (event) => { event.preventDefault(); gestureStartZoom = zoom; };
+    const gestureChange = (event) => { event.preventDefault(); if (Number.isFinite(event.scale)) zoomAt(gestureStartZoom * event.scale, event.clientX, event.clientY); };
+    const gestureEnd = (event) => event.preventDefault();
+    viewport.addEventListener("wheel", wheel, { passive: false });
+    viewport.addEventListener("gesturestart", gestureStart, { passive: false });
+    viewport.addEventListener("gesturechange", gestureChange, { passive: false });
+    viewport.addEventListener("gestureend", gestureEnd, { passive: false });
     const overflow = document.body.style.overflow;
-    dialog.showModal(); document.body.style.overflow = "hidden";
-    return () => { dialog.close(); document.body.style.overflow = overflow; };
+    dialog.showModal();
+    document.body.style.overflow = "hidden";
+    return () => {
+      viewport.removeEventListener("wheel", wheel);
+      viewport.removeEventListener("gesturestart", gestureStart);
+      viewport.removeEventListener("gesturechange", gestureChange);
+      viewport.removeEventListener("gestureend", gestureEnd);
+      dialog.close();
+      document.body.style.overflow = overflow;
+    };
   }, []);
-  return createPortal(<dialog ref={modal} className="cp-preview-dialog" aria-label={`Preview ${attachment.file.name}`} onCancel={(event) => { event.preventDefault(); closeRef.current(); }} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeRef.current(); }}>
-    <div className="cp-preview-shell"><header><span title={attachment.file.name}>{attachment.file.name}</span><a href={attachment.previewUrl} download={attachment.file.name}>Download</a><button type="button" onClick={onClose} autoFocus aria-label="Close attachment preview">×</button></header>
-    {data?.legacy && <p className="cp-preview-note">DOC text preview · original formatting may differ</p>}
-    <div className="cp-preview-body">{attachment.isImage ? <img src={attachment.previewUrl} alt={attachment.file.name} /> : error ? <p role="alert">{error} You can download the original above.</p> : !data ? <p role="status">Loading document…</p> : data.kind === "pdf" ? <div className="cp-pdf-pages">{Array.from({ length: data.pdf.numPages }, (_, index) => <PdfAttachmentPage key={index} resource={data} number={index + 1} />)}</div> : <WordAttachmentPage resource={data} />}</div></div>
+
+  return createPortal(<dialog ref={modal} className="cp-preview-dialog" style={{ "--cp-preview-aspect": aspect }} aria-label={`Preview ${attachment.file.name}`} onCancel={(event) => { event.preventDefault(); closeRef.current(); }} onClick={(event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeRef.current();
+  }}>
+    <div ref={documentView} className="cp-preview-body" tabIndex={0}>
+      <div className="cp-preview-content">
+        {attachment.isImage ? <img src={attachment.previewUrl} alt={attachment.file.name} onLoad={(event) => setImageAspect(event.currentTarget.naturalHeight / event.currentTarget.naturalWidth)} /> : error ? <div className="cp-preview-status" role="alert"><p>{error}</p><a href={attachment.previewUrl} download={attachment.file.name}>Download original file</a></div> : !data ? <p className="cp-preview-status" role="status">Loading document…</p> : data.kind === "pdf" ? <div className="cp-pdf-pages">{Array.from({ length: data.pdf.numPages }, (_, index) => <PdfAttachmentPage key={index} resource={data} number={index + 1} />)}</div> : <WordAttachmentPage resource={data} plain />}
+      </div>
+    </div>
   </dialog>, document.body);
 }
 
@@ -1040,21 +1090,18 @@ export default function ContactPage() {
         .cp-document-thumbnail>.cp-pdf-page,.cp-word-thumbnail{height:100%;width:auto;max-width:100%;border-radius:5px;background:#fff;box-shadow:0 2px 7px #0003;overflow:hidden;flex-shrink:0}
         .cp-word-thumbnail iframe{display:block}
         .cp-document-placeholder{height:100%;aspect-ratio:0.773;border-radius:5px;background:white;box-shadow:0 2px 7px #0002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;font:10px/1.3 Arial,sans-serif;color:#737373;padding:8px;box-sizing:border-box}
-        .cp-preview-dialog{position:fixed;inset:0;margin:auto;width:min(980px,calc(100vw - 32px));height:min(900px,calc(100dvh - 40px));max-width:none;max-height:none;padding:0;border:1px solid #ffffff80;border-radius:14px;background:#e9eaec;color:#171717;box-shadow:0 20px 90px #0005;overflow:hidden}
-        .cp-preview-dialog::backdrop{background:#0007;backdrop-filter:blur(5px)}
-        .cp-preview-shell{height:100%;display:flex;flex-direction:column}
-        .cp-preview-shell>header{display:flex;align-items:center;gap:16px;min-height:54px;padding:0 16px;background:#f8f8f8;border-bottom:1px solid #0001;font:14px/1.3 Arial,sans-serif;flex-shrink:0}
-        .cp-preview-shell>header>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .cp-preview-shell>header>a{color:#156bda;text-decoration:none;font-size:13px}
-        .cp-preview-shell>header>button{width:30px;height:30px;flex-shrink:0;border:0;border-radius:50%;font:24px/1 Arial,sans-serif;background:#e6e6e6;cursor:pointer;color:#333}
-        .cp-preview-shell>header>button:focus-visible{outline:2px solid #1677ee;outline-offset:2px}
-        .cp-preview-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
-        .cp-preview-body>img{display:block;max-width:100%;max-height:100%;object-fit:contain;margin:auto}
-        .cp-preview-body>p{padding:32px;text-align:center;font:14px/1.6 Arial,sans-serif}
-        .cp-pdf-pages{display:flex;flex-direction:column;align-items:center;gap:20px;padding:20px}
-        .cp-word-full{height:100%;width:100%;overflow:hidden}
-        .cp-preview-note{margin:0;padding:7px 16px;background:#fff6dc;font:12px/1.4 Arial,sans-serif}
-        @media(prefers-reduced-motion:no-preference){.cp-preview-dialog[open]{animation:cp-preview-enter .18s ease-out}@keyframes cp-preview-enter{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}}
+        .cp-preview-dialog{--cp-preview-zoom:1;--cp-preview-fit-width:min(calc(100dvw - 2rem),calc((100dvh - 64px)/var(--cp-preview-aspect)));--cp-preview-width:calc(var(--cp-preview-fit-width)*var(--cp-preview-zoom));--cp-preview-gutter:clamp(.5rem,calc(2rem - (var(--cp-preview-zoom) - 1)*4rem),2rem);--cp-preview-max-height:calc(100dvh - 2*var(--cp-preview-gutter));position:fixed;inset:0;width:min(var(--cp-preview-width),calc(100dvw - var(--cp-preview-gutter)));max-width:none;height:fit-content;max-height:var(--cp-preview-max-height);margin:auto;padding:0;overflow:hidden;border:0;border-radius:1rem;background:white;color:#282826}
+        .cp-preview-dialog:focus,.cp-preview-body:focus{outline:none}
+        .cp-preview-dialog::backdrop{background:#a9a49b55;backdrop-filter:blur(2px) saturate(1.16)}
+        .cp-preview-body{display:block;width:100%;height:min(calc(var(--cp-preview-width)*var(--cp-preview-aspect)),var(--cp-preview-max-height));border:0;overflow:auto;overscroll-behavior:contain;background:white}
+        .cp-preview-content{display:block;width:max(100%,var(--cp-preview-width));max-width:none;min-height:100%}
+        .cp-preview-content>img{display:block;width:100%;max-width:none;height:auto}
+        .cp-preview-status{padding:32px;box-sizing:border-box;text-align:center;font:14px/1.6 Arial,sans-serif}
+        .cp-preview-status a{color:#156bda}
+        .cp-pdf-pages{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0}
+        .cp-preview-content .cp-pdf-page{max-width:none;box-shadow:none}
+        .cp-word-full{width:100%;height:100%;min-height:300px;overflow:hidden}
+        .cp-preview-content>.cp-word-full{height:min(calc(var(--cp-preview-width)*var(--cp-preview-aspect)),var(--cp-preview-max-height))}
 
         .cp-from-input::placeholder,
         .cp-textarea::placeholder {
@@ -1356,18 +1403,20 @@ export default function ContactPage() {
                     {attachments.map((att) => (
                       <div
                         key={att.id}
-                        className="relative w-[130px] shrink-0 rounded-[8px] bg-transparent p-[8px] md:w-[178px]"
+                        className="cp-attachment-tile relative w-[118px] shrink-0 bg-transparent md:w-[158px]"
                       >
                         {/* × outside the image, on top-right edge of the card */}
                         <button
                           type="button"
                           onClick={() => removeAttachment(att.id)}
-                          className="absolute -top-[9px] -right-[9px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[#6f97d9] bg-gradient-to-b from-[#8FC0FF] via-[#5C9CF4] to-[#2F72E2] text-[14px] leading-none text-[#ffffff] shadow-[inset_0_1px_0_rgba(255,255,255,0.62),inset_0_-1px_0_rgba(25,67,154,0.45),0_1px_1px_rgba(29,72,157,0.28)] [-webkit-text-stroke:0.9px_#ffffff]"
+                          className="absolute -top-[9px] -right-[9px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[#6f97d9] bg-gradient-to-b from-[#8FC0FF] via-[#5C9CF4] to-[#2F72E2] p-0 text-[#ffffff] shadow-[inset_0_1px_0_rgba(255,255,255,0.62),inset_0_-1px_0_rgba(25,67,154,0.45),0_1px_1px_rgba(29,72,157,0.28)]"
                           aria-label={`Remove ${att.file.name}`}
                         >
-                          ×
+                          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" className="block shrink-0">
+                            <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                          </svg>
                         </button>
-                        <button type="button" onClick={() => { if (!attachmentsDragRef.current.moved) setPreviewAttachmentId(att.id); }} aria-label={`Preview ${att.file.name}`} aria-haspopup="dialog" className="block h-[112px] w-full overflow-hidden rounded-[5px] bg-transparent md:h-[154px] focus-visible:outline-2 focus-visible:outline-blue-500">
+                        <button type="button" onClick={() => { if (!attachmentsDragRef.current.moved) setPreviewAttachmentId(att.id); }} aria-label={`Preview ${att.file.name}`} aria-haspopup="dialog" className="block h-[104px] w-full overflow-hidden rounded-[8px] border border-[#d7dce3] bg-white p-[6px] md:h-[140px] md:rounded-[16px] focus-visible:outline-2 focus-visible:outline-blue-500">
                           <AttachmentPreview attachment={att} />
                         </button>
                         <div title={att.file.name} className="mt-[6px] text-center text-[12px] font-medium leading-snug tracking-[-0.01em] text-[#2d333c]">
