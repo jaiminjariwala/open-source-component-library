@@ -1,13 +1,14 @@
+// Generated from src/components/library/Card/FoldingLetters.tsx by scripts/sync-showcase-sources.mjs.
 export const foldingLettersCode = `'use client';
 
 import React, {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
   forwardRef,
+  useCallback,
+  useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
+  useState,
 } from 'react';
 
 const CARD_HEIGHT = 540;
@@ -43,58 +44,109 @@ const ENTRY_TOP_DELAY = 40;
 const RESET_CASCADE_DURATION = 360;
 const RESET_CASCADE_STAGGER = 55;
 const MAX_PAGES = 5;
-const ACTIVE_TILT_OPTIONS = [-5, -4, -3, 3, 4, 5];
+const ACTIVE_TILT_OPTIONS = [-5, -4, -3, 3, 4, 5] as const;
 
-const getTopSegmentClipPath = (flattenProgress = 0) => {
+const getTopSegmentClipPath = (flattenProgress: number = 0) => {
   const inset = TOP_SEGMENT_EDGE_INSET * (1 - flattenProgress);
-  return 'polygon(' + inset + '% 0%, ' + (100 - inset) + '% 0%, 100% 100%, 0% 100%)';
+  return \`polygon(\${inset}% 0%, \${100 - inset}% 0%, 100% 100%, 0% 100%)\`;
 };
 
-const getBottomSegmentTransform = (fold, offsetY, offsetZ) =>
-  'translate3d(0, ' + offsetY + 'px, ' + offsetZ + 'px) rotateX(' + fold + 'deg)';
+const getBottomSegmentTransform = (fold: number, offsetY: number, offsetZ: number) =>
+  \`translate3d(0, \${offsetY}px, \${offsetZ}px) rotateX(\${fold}deg)\`;
 
-const LETTERS = [
+type PileSide = 'left' | 'right';
+type CardState = 'active' | 'entering' | 'idle';
+type NavigateResult = PileSide | 'entered';
+
+interface Letter {
+  id: number;
+  greeting: string;
+  signature: string;
+  body: string;
+}
+
+interface ActiveLetter extends Letter {
+  state: CardState;
+  from: PileSide;
+}
+
+interface FoldingCardHandle {
+  exit: (side: PileSide) => void;
+}
+
+interface FoldingCardProps {
+  letter: Letter;
+  state?: CardState;
+  onNavigate: (result: NavigateResult) => void;
+  isPile?: boolean;
+  disableInteraction?: boolean;
+  pileSide: PileSide;
+  offset?: number;
+  isTop?: boolean;
+  currentStackHeight?: number;
+  sourceStackHeight?: number;
+}
+
+interface OutgoingTransition {
+  key: number;
+  letter: Letter;
+  exitSide: PileSide;
+  pileSide: PileSide;
+  currentStackHeight: number;
+  startsReset?: boolean;
+}
+
+interface FullLetterLayoutProps {
+  letter: Letter;
+  isHidden: boolean;
+}
+
+const LETTERS: Letter[] = [
   {
     id: 1,
     greeting: 'Dear Atilla,',
     signature: 'Dominik',
-    body: "Thank you for this note and for the work behind it. I've already spent some time with the new screensaver, and I genuinely find it enchanting. It really stands out in the best possible way. In a web full of visual noise and disposable design, this feels calm, intentional, and remarkably refined.",
+    body:
+      "Thank you for this note and for the work behind it. I've already spent some time with the new screensaver, and I genuinely find it enchanting. It really stands out in the best possible way. In a web full of visual noise and disposable design, this feels calm, intentional, and remarkably refined.",
   },
   {
     id: 2,
     greeting: 'Hey Atilla,',
     signature: 'Jeff',
-    body: 'Just want to say this is an incredible release. Starting with the background on the installer disk image, it is clear you are about to install software that was not developed, but painstakingly crafted. I was so very thrilled to see Slate and Noir. The whole experience feels considered from edge to edge, and that restraint gives it a rare kind of confidence.',
+    body:
+      'Just want to say this is an incredible release. Starting with the background on the installer disk image, it is clear you are about to install software that was not developed, but painstakingly crafted. I was so very thrilled to see Slate and Noir. The whole experience feels considered from edge to edge, and that restraint gives it a rare kind of confidence.',
   },
   {
     id: 3,
     greeting: 'Hi Atilla,',
     signature: 'Chris',
-    body: 'The new clock is amazing. And I loved the old version too. Thank you for your beautiful work. It makes me happy to look at it every day. You can sense immediately that someone cared deeply about proportions, color, and depth. That level of care is what makes it feel calm instead of decorative.',
+    body:
+      'The new clock is amazing. And I loved the old version too. Thank you for your beautiful work. It makes me happy to look at it every day. You can sense immediately that someone cared deeply about proportions, color, and depth. That level of care is what makes it feel calm instead of decorative.',
   },
   {
     id: 4,
     greeting: 'Hey Atilla,',
     signature: 'Martin',
-    body: 'My favorite clock screensaver just got a major glow-up. Bauhaus Clock 2.0. Rebuilt from the ground up, insanely precise, and visually on another level. You can really feel the upgrade. Putting this level of effort into details is genuinely admirable.',
+    body:
+      'My favorite clock screensaver just got a major glow-up. Bauhaus Clock 2.0. Rebuilt from the ground up, insanely precise, and visually on another level. You can really feel the upgrade. Putting this level of effort into details is genuinely admirable.',
   },
   {
     id: 5,
     greeting: 'Hi Atilla,',
     signature: 'Roobhir',
-    body: 'While I did a double-take at the $19 price tag for a screensaver, it was an easy decision after the first couple of seconds. An excellently crafted product clearly made with lots of love and attention to detail. It feels premium in a way that is immediately visible and difficult to fake.',
+    body:
+      'While I did a double-take at the $19 price tag for a screensaver, it was an easy decision after the first couple of seconds. An excellently crafted product clearly made with lots of love and attention to detail. It feels premium in a way that is immediately visible and difficult to fake.',
   },
 ];
 
 const PAGES = LETTERS.slice(0, MAX_PAGES);
 
-function FullLetterLayout({ letter, isHidden }) {
+function FullLetterLayout({ letter, isHidden }: FullLetterLayoutProps) {
   return (
     <div
-      className={
-        'pointer-events-none flex h-[540px] w-full select-none flex-col box-border px-11 py-10 text-[#1d1d1f] transition-opacity duration-300 ' +
-        (isHidden ? 'opacity-40' : 'opacity-100')
-      }
+      className={\`pointer-events-none flex h-[540px] w-full select-none flex-col box-border px-11 py-10 text-[#1d1d1f] transition-opacity duration-300 \${
+        isHidden ? 'opacity-40' : 'opacity-100'
+      }\`}
     >
       <div className="mb-5 text-[17px] font-medium">{letter.greeting}</div>
       <div className="flex-1 text-[17px] font-medium leading-[1.72] text-[#3c3c3e]">
@@ -113,135 +165,113 @@ function FullLetterLayout({ letter, isHidden }) {
   );
 }
 
-const FoldingCard = forwardRef(function FoldingCard(
-  {
-    letter,
-    state = 'idle',
-    onNavigate,
-    isPile = false,
-    disableInteraction = false,
-    pileSide,
-    offset = 0,
-    isTop = false,
-    currentStackHeight = 0,
-    sourceStackHeight = 0,
-  },
-  ref
-) {
-  const wrapRef = useRef(null);
-  const bottomRef = useRef(null);
-  const midRef = useRef(null);
-  const topRef = useRef(null);
-  const drag = useRef({
-    active: false,
-    x: 0,
-    y: 0,
-    startX: 0,
-    startY: 0,
-  });
+const FoldingCard = forwardRef<FoldingCardHandle, FoldingCardProps>(
+  function FoldingCard(
+    {
+      letter,
+      state = 'idle',
+      onNavigate,
+      isPile = false,
+      disableInteraction = false,
+      pileSide,
+      offset = 0,
+      isTop = false,
+      currentStackHeight = 0,
+      sourceStackHeight = 0,
+    },
+    ref
+  ) {
+    const wrapRef = useRef<HTMLDivElement | null>(null);
+    const bottomRef = useRef<HTMLDivElement | null>(null);
+    const midRef = useRef<HTMLDivElement | null>(null);
+    const topRef = useRef<HTMLDivElement | null>(null);
+    const drag = useRef({
+      active: false,
+      x: 0,
+      y: 0,
+      startX: 0,
+      startY: 0,
+    });
 
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
+    const stateRef = useRef(state);
+    useEffect(() => {
+      stateRef.current = state;
+    }, [state]);
 
-  const activeTilt = useMemo(() => {
-    if (isPile) return 0;
-    return ACTIVE_TILT_OPTIONS[(letter.id * 17) % ACTIVE_TILT_OPTIONS.length];
-  }, [letter.id, isPile]);
-
-  const isInteractive = !isPile && !disableInteraction && state !== 'entering';
-  const isHiddenText = isPile && !isTop;
-
-  const getInitialStyles = () => {
-    if (isPile) {
-      const x = pileSide === 'left' ? PILE_LEFT_X : PILE_RIGHT_X;
-      const scale = PILE_SCALE + offset * 0.01;
-      const yOffset = offset * 12;
-      return {
-        transform:
-          'translate3d(' +
-          x +
-          'px, ' +
-          (PILE_Y - yOffset) +
-          'px, 0) scale(' +
-          scale +
-          ') rotateX(' +
-          PILE_ROTATE_X +
-          'deg) rotateZ(0deg)',
-        fold: FOLDED_FOLD,
-        bottomFold: 0,
-        bottomOffsetY: 0,
-        bottomOffsetZ: 0,
-      };
-    }
-
-    if (state === 'entering') {
-      const x = pileSide === 'left' ? PILE_LEFT_X : PILE_RIGHT_X;
-      const startScale = PILE_SCALE + sourceStackHeight * 0.01;
-      const startY = PILE_Y - sourceStackHeight * 12;
-      return {
-        transform:
-          'translate3d(' +
-          x +
-          'px, ' +
-          startY +
-          'px, 0) scale(' +
-          startScale +
-          ') rotateX(' +
-          PILE_ROTATE_X +
-          'deg) rotateZ(0deg)',
-        fold: FOLDED_FOLD,
-        bottomFold: 0,
-        bottomOffsetY: 0,
-        bottomOffsetZ: 0,
-      };
-    }
-
-    return {
-      transform:
-        'translate3d(0, ' +
-        ACTIVE_CARD_OFFSET_Y +
-        'px, 0) scale(1) rotateX(0deg) rotateZ(' +
-        activeTilt +
-        'deg)',
-      fold: INITIAL_FOLD,
-      bottomFold: INITIAL_BOTTOM_FOLD,
-      bottomOffsetY: BOTTOM_HINGE_DROP,
-      bottomOffsetZ: BOTTOM_HINGE_DEPTH,
-    };
-  };
-
-  const initial = getInitialStyles();
-
-  useEffect(() => {
-    if (state !== 'entering' || !wrapRef.current) return;
-
-    const mainAnimation = wrapRef.current.animate(
-      [
-        { transform: initial.transform },
-        {
-          transform:
-            'translate3d(0, ' +
-            ACTIVE_CARD_OFFSET_Y +
-            'px, 0) scale(1) rotateX(0deg) rotateZ(' +
-            activeTilt +
-            'deg)',
-        },
-      ],
-      {
-        duration: ENTRY_MAIN_DURATION,
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        fill: 'forwards',
+    const activeTilt = useMemo(() => {
+      if (isPile) {
+        return 0;
       }
-    );
 
-    const midAnimation =
-      midRef.current &&
-      midRef.current.animate(
+      return ACTIVE_TILT_OPTIONS[(letter.id * 17) % ACTIVE_TILT_OPTIONS.length];
+    }, [isPile, letter.id]);
+
+    const isInteractive = !isPile && !disableInteraction && state !== 'entering';
+    const isHiddenText = isPile && !isTop;
+
+    const getInitialStyles = () => {
+      if (isPile) {
+        const x = pileSide === 'left' ? PILE_LEFT_X : PILE_RIGHT_X;
+        const scale = PILE_SCALE + offset * 0.01;
+        const yOffset = offset * 12;
+
+        return {
+          transform: \`translate3d(\${x}px, \${PILE_Y - yOffset}px, 0) scale(\${scale}) rotateX(\${PILE_ROTATE_X}deg) rotateZ(0deg)\`,
+          fold: FOLDED_FOLD,
+          bottomFold: 0,
+          bottomOffsetY: 0,
+          bottomOffsetZ: 0,
+        };
+      }
+
+      if (state === 'entering') {
+        const x = pileSide === 'left' ? PILE_LEFT_X : PILE_RIGHT_X;
+        const startScale = PILE_SCALE + sourceStackHeight * 0.01;
+        const startY = PILE_Y - sourceStackHeight * 12;
+
+        return {
+          transform: \`translate3d(\${x}px, \${startY}px, 0) scale(\${startScale}) rotateX(\${PILE_ROTATE_X}deg) rotateZ(0deg)\`,
+          fold: FOLDED_FOLD,
+          bottomFold: 0,
+          bottomOffsetY: 0,
+          bottomOffsetZ: 0,
+        };
+      }
+
+      return {
+        transform: \`translate3d(0, \${ACTIVE_CARD_OFFSET_Y}px, 0) scale(1) rotateX(0deg) rotateZ(\${activeTilt}deg)\`,
+        fold: INITIAL_FOLD,
+        bottomFold: INITIAL_BOTTOM_FOLD,
+        bottomOffsetY: BOTTOM_HINGE_DROP,
+        bottomOffsetZ: BOTTOM_HINGE_DEPTH,
+      };
+    };
+
+    const initial = getInitialStyles();
+
+    useEffect(() => {
+      if (state !== 'entering' || !wrapRef.current) {
+        return;
+      }
+
+      const mainAnimation = wrapRef.current.animate(
         [
-          { transform: 'rotateX(' + -FOLDED_FOLD + 'deg)' },
-          { transform: 'rotateX(' + -INITIAL_FOLD + 'deg)' },
+          { transform: initial.transform },
+          {
+            transform: \`translate3d(0, \${ACTIVE_CARD_OFFSET_Y}px, 0) scale(1) rotateX(0deg) rotateZ(\${activeTilt}deg)\`,
+          },
+        ],
+        {
+          duration: ENTRY_MAIN_DURATION,
+          easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+          fill: 'forwards',
+        }
+      );
+
+      const midAnimation = midRef.current?.animate(
+        [
+          { transform: \`rotateX(\${-FOLDED_FOLD}deg)\` },
+          { transform: \`rotateX(\${-INITIAL_FOLD}deg)\` },
         ],
         {
           duration: ENTRY_SEGMENT_DURATION,
@@ -251,9 +281,7 @@ const FoldingCard = forwardRef(function FoldingCard(
         }
       );
 
-    const bottomAnimation =
-      bottomRef.current &&
-      bottomRef.current.animate(
+      const bottomAnimation = bottomRef.current?.animate(
         [
           { transform: getBottomSegmentTransform(0, 0, 0) },
           {
@@ -272,12 +300,10 @@ const FoldingCard = forwardRef(function FoldingCard(
         }
       );
 
-    const topAnimation =
-      topRef.current &&
-      topRef.current.animate(
+      const topAnimation = topRef.current?.animate(
         [
-          { transform: 'rotateX(' + FOLDED_FOLD + 'deg)' },
-          { transform: 'rotateX(' + INITIAL_FOLD + 'deg)' },
+          { transform: \`rotateX(\${FOLDED_FOLD}deg)\` },
+          { transform: \`rotateX(\${INITIAL_FOLD}deg)\` },
         ],
         {
           duration: ENTRY_SEGMENT_DURATION,
@@ -287,38 +313,38 @@ const FoldingCard = forwardRef(function FoldingCard(
         }
       );
 
-    mainAnimation.onfinish = () => {
-      if (wrapRef.current) {
-        wrapRef.current.style.transform =
-          'translate3d(0, ' +
-          ACTIVE_CARD_OFFSET_Y +
-          'px, 0) scale(1) rotateX(0deg) rotateZ(' +
-          activeTilt +
-          'deg)';
-      }
-      if (midRef.current) midRef.current.style.transform = 'rotateX(' + -INITIAL_FOLD + 'deg)';
-      if (bottomRef.current) {
-        bottomRef.current.style.transform = getBottomSegmentTransform(
-          INITIAL_BOTTOM_FOLD,
-          BOTTOM_HINGE_DROP,
-          BOTTOM_HINGE_DEPTH
-        );
-      }
-      if (topRef.current) {
-        topRef.current.style.transform = 'rotateX(' + INITIAL_FOLD + 'deg)';
-        topRef.current.style.clipPath = getTopSegmentClipPath();
-      }
-      mainAnimation.cancel();
-      midAnimation && midAnimation.cancel();
-      bottomAnimation && bottomAnimation.cancel();
-      topAnimation && topAnimation.cancel();
-      onNavigate('entered');
-    };
-  }, [state, initial.transform, onNavigate, activeTilt]);
+      mainAnimation.onfinish = () => {
+        if (wrapRef.current) {
+          wrapRef.current.style.transform = \`translate3d(0, \${ACTIVE_CARD_OFFSET_Y}px, 0) scale(1) rotateX(0deg) rotateZ(\${activeTilt}deg)\`;
+        }
+        if (midRef.current) {
+          midRef.current.style.transform = \`rotateX(\${-INITIAL_FOLD}deg)\`;
+        }
+        if (bottomRef.current) {
+          bottomRef.current.style.transform = getBottomSegmentTransform(
+            INITIAL_BOTTOM_FOLD,
+            BOTTOM_HINGE_DROP,
+            BOTTOM_HINGE_DEPTH
+          );
+        }
+        if (topRef.current) {
+          topRef.current.style.transform = \`rotateX(\${INITIAL_FOLD}deg)\`;
+          topRef.current.style.clipPath = getTopSegmentClipPath();
+        }
 
-  const triggerExit = useCallback(
-    (side) => {
-      if (!wrapRef.current) return;
+        mainAnimation.cancel();
+        midAnimation?.cancel();
+        bottomAnimation?.cancel();
+        topAnimation?.cancel();
+        onNavigate('entered');
+      };
+    }, [state, initial.transform, onNavigate, activeTilt]);
+
+    const triggerExit = useCallback(
+      (side: PileSide) => {
+        if (!wrapRef.current) {
+          return;
+        }
 
       const targetX = side === 'left' ? PILE_LEFT_X : PILE_RIGHT_X;
       const targetY = PILE_Y - currentStackHeight * 12;
@@ -328,34 +354,24 @@ const FoldingCard = forwardRef(function FoldingCard(
         topRef.current.style.clipPath = getTopSegmentClipPath();
       }
 
-      const mainAnimation = wrapRef.current.animate(
-        [
-          { transform: wrapRef.current.style.transform || 'translate3d(0, 0, 0)' },
+        const mainAnimation = wrapRef.current.animate(
+          [
+            { transform: wrapRef.current.style.transform || 'translate3d(0, 0, 0)' },
+            {
+              transform: \`translate3d(\${targetX}px, \${targetY}px, 0) scale(\${targetScale}) rotateX(\${PILE_ROTATE_X}deg) rotateZ(0deg)\`,
+            },
+          ],
           {
-            transform:
-              'translate3d(' +
-              targetX +
-              'px, ' +
-              targetY +
-              'px, 0) scale(' +
-              targetScale +
-              ') rotateX(' +
-              PILE_ROTATE_X +
-              'deg) rotateZ(0deg)',
-          },
-        ],
-        {
-          duration: 800,
-          easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-          fill: 'forwards',
-        }
-      );
+            duration: 800,
+            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+            fill: 'forwards',
+          }
+        );
 
-      midRef.current &&
-        midRef.current.animate(
+        midRef.current?.animate(
           [
             { transform: midRef.current.style.transform || 'rotateX(0deg)' },
-            { transform: 'rotateX(' + -FOLDED_FOLD + 'deg)' },
+            { transform: \`rotateX(\${-FOLDED_FOLD}deg)\` },
           ],
           {
             duration: 700,
@@ -364,8 +380,7 @@ const FoldingCard = forwardRef(function FoldingCard(
           }
         );
 
-      bottomRef.current &&
-        bottomRef.current.animate(
+        bottomRef.current?.animate(
           [
             {
               transform:
@@ -380,11 +395,10 @@ const FoldingCard = forwardRef(function FoldingCard(
           }
         );
 
-      topRef.current &&
-        topRef.current.animate(
+        topRef.current?.animate(
           [
             { transform: topRef.current.style.transform || 'rotateX(0deg)' },
-            { transform: 'rotateX(' + FOLDED_FOLD + 'deg)' },
+            { transform: \`rotateX(\${FOLDED_FOLD}deg)\` },
           ],
           {
             duration: 700,
@@ -393,16 +407,17 @@ const FoldingCard = forwardRef(function FoldingCard(
           }
         );
 
-      mainAnimation.onfinish = () => onNavigate(side);
-    },
-    [currentStackHeight, onNavigate]
-  );
+        mainAnimation.onfinish = () => onNavigate(side);
+      },
+      [currentStackHeight, onNavigate]
+    );
 
-  useImperativeHandle(ref, () => ({ exit: triggerExit }), [triggerExit]);
+    useImperativeHandle(ref, () => ({ exit: triggerExit }), [triggerExit]);
 
-  const handleGlobalMove = useCallback(
-    (event) => {
-      if (!drag.current.active) return;
+    const handleGlobalMove = (event: MouseEvent | TouchEvent) => {
+      if (!drag.current.active) {
+        return;
+      }
 
       if ('touches' in event && event.cancelable) {
         event.preventDefault();
@@ -472,22 +487,11 @@ const FoldingCard = forwardRef(function FoldingCard(
           : Math.min(PILE_ROTATE_X, positiveDeltaY * (PILE_ROTATE_X / 260));
 
       if (wrapRef.current) {
-        wrapRef.current.style.transform =
-          'translate3d(' +
-          deltaX +
-          'px, ' +
-          (ACTIVE_CARD_OFFSET_Y + deltaY) +
-          'px, ' +
-          dragLiftZ +
-          'px) scale(' +
-          currentScale +
-          ') rotateZ(' +
-          tiltZ +
-          'deg) rotateX(' +
-          tiltX +
-          'deg)';
+        wrapRef.current.style.transform = \`translate3d(\${deltaX}px, \${ACTIVE_CARD_OFFSET_Y + deltaY}px, \${dragLiftZ}px) scale(\${currentScale}) rotateZ(\${tiltZ}deg) rotateX(\${tiltX}deg)\`;
       }
-      if (midRef.current) midRef.current.style.transform = 'rotateX(' + middleFold + 'deg)';
+      if (midRef.current) {
+        midRef.current.style.transform = \`rotateX(\${middleFold}deg)\`;
+      }
       if (bottomRef.current) {
         bottomRef.current.style.transform = getBottomSegmentTransform(
           bottomFold,
@@ -496,58 +500,49 @@ const FoldingCard = forwardRef(function FoldingCard(
         );
       }
       if (topRef.current) {
-        topRef.current.style.transform = 'rotateX(' + topFold + 'deg)';
+        topRef.current.style.transform = \`rotateX(\${topFold}deg)\`;
         topRef.current.style.clipPath = getTopSegmentClipPath(upwardFlattenProgress);
       }
-    },
-    [activeTilt]
-  );
+    };
 
-  const handleGlobalEnd = useCallback(() => {
-    if (!drag.current.active) return;
+    const handleGlobalEnd = () => {
+      if (!drag.current.active) {
+        return;
+      }
 
-    drag.current.active = false;
-    window.removeEventListener('mousemove', handleGlobalMove);
-    window.removeEventListener('mouseup', handleGlobalEnd);
-    window.removeEventListener('touchmove', handleGlobalMove);
-    window.removeEventListener('touchend', handleGlobalEnd);
+      drag.current.active = false;
 
-    const x = drag.current.x;
-    const y = drag.current.y;
+      window.removeEventListener('mousemove', handleGlobalMove as EventListener);
+      window.removeEventListener('mouseup', handleGlobalEnd);
+      window.removeEventListener('touchmove', handleGlobalMove as EventListener);
+      window.removeEventListener('touchend', handleGlobalEnd);
 
-    if (y > 110 || Math.abs(x) > 150) {
-      triggerExit(x >= 0 ? 'right' : 'left');
-      return;
-    }
+      const { x, y } = drag.current;
 
-    const mainAnimation =
-      wrapRef.current &&
-      wrapRef.current.animate(
+      if (y > 110 || Math.abs(x) > 150) {
+        triggerExit(x >= 0 ? 'right' : 'left');
+        return;
+      }
+
+      const mainAnimation = wrapRef.current?.animate(
         [
           { transform: wrapRef.current.style.transform },
           {
-            transform:
-              'translate3d(0, ' +
-              ACTIVE_CARD_OFFSET_Y +
-              'px, 0) scale(1) rotateX(0deg) rotateZ(' +
-              activeTilt +
-              'deg)',
+            transform: \`translate3d(0, \${ACTIVE_CARD_OFFSET_Y}px, 0) scale(1) rotateX(0deg) rotateZ(\${activeTilt}deg)\`,
           },
         ],
         { duration: 500, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
       );
 
-    midRef.current &&
-      midRef.current.animate(
+      midRef.current?.animate(
         [
           { transform: midRef.current.style.transform },
-          { transform: 'rotateX(' + -INITIAL_FOLD + 'deg)' },
+          { transform: \`rotateX(\${-INITIAL_FOLD}deg)\` },
         ],
         { duration: 400, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
       );
 
-    bottomRef.current &&
-      bottomRef.current.animate(
+      bottomRef.current?.animate(
         [
           {
             transform:
@@ -569,74 +564,80 @@ const FoldingCard = forwardRef(function FoldingCard(
         { duration: 400, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
       );
 
-    topRef.current &&
-      topRef.current.animate(
+      topRef.current?.animate(
         [
           { transform: topRef.current.style.transform },
-          { transform: 'rotateX(' + INITIAL_FOLD + 'deg)' },
+          { transform: \`rotateX(\${INITIAL_FOLD}deg)\` },
         ],
         { duration: 400, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
       );
 
-    if (mainAnimation) {
-      mainAnimation.onfinish = () => {
-        if (wrapRef.current) {
-          wrapRef.current.style.transform =
-            'translate3d(0, ' +
-            ACTIVE_CARD_OFFSET_Y +
-            'px, 0) scale(1) rotateX(0deg) rotateZ(' +
-            activeTilt +
-            'deg)';
-        }
-        if (midRef.current) midRef.current.style.transform = 'rotateX(' + -INITIAL_FOLD + 'deg)';
-        if (bottomRef.current) {
-          bottomRef.current.style.transform = getBottomSegmentTransform(
-            INITIAL_BOTTOM_FOLD,
-            BOTTOM_HINGE_DROP,
-            BOTTOM_HINGE_DEPTH
-          );
-        }
-        if (topRef.current) topRef.current.style.transform = 'rotateX(' + INITIAL_FOLD + 'deg)';
-        if (topRef.current) topRef.current.style.clipPath = getTopSegmentClipPath();
-      };
-    }
-  }, [activeTilt, handleGlobalMove, triggerExit]);
-
-  const handleStart = (event) => {
-    if (!isInteractive || stateRef.current === 'entering') return;
-
-    const point = 'touches' in event ? event.touches[0] : event;
-    drag.current = {
-      active: true,
-      x: 0,
-      y: 0,
-      startX: point.clientX,
-      startY: point.clientY,
+      if (mainAnimation) {
+        mainAnimation.onfinish = () => {
+          if (wrapRef.current) {
+            wrapRef.current.style.transform = \`translate3d(0, \${ACTIVE_CARD_OFFSET_Y}px, 0) scale(1) rotateX(0deg) rotateZ(\${activeTilt}deg)\`;
+          }
+          if (midRef.current) {
+            midRef.current.style.transform = \`rotateX(\${-INITIAL_FOLD}deg)\`;
+          }
+          if (bottomRef.current) {
+            bottomRef.current.style.transform = getBottomSegmentTransform(
+              INITIAL_BOTTOM_FOLD,
+              BOTTOM_HINGE_DROP,
+              BOTTOM_HINGE_DEPTH
+            );
+          }
+          if (topRef.current) {
+            topRef.current.style.transform = \`rotateX(\${INITIAL_FOLD}deg)\`;
+            topRef.current.style.clipPath = getTopSegmentClipPath();
+          }
+        };
+      }
     };
 
-    window.addEventListener('mousemove', handleGlobalMove);
-    window.addEventListener('mouseup', handleGlobalEnd);
-    window.addEventListener('touchmove', handleGlobalMove, { passive: false });
-    window.addEventListener('touchend', handleGlobalEnd);
-  };
-
-  return (
-    <div
-      ref={wrapRef}
-      onMouseDown={handleStart}
-      onTouchStart={handleStart}
-      className={
-        'absolute left-0 top-0 h-full w-full ' +
-        (isInteractive ? 'cursor-grab active:cursor-grabbing' : '')
+    const handleStart = (
+      event: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>
+    ) => {
+      if (!isInteractive || stateRef.current === 'entering') {
+        return;
       }
-      style={{
-        transform: initial.transform,
-        zIndex: isPile ? 50 + offset : 300,
-        transformStyle: 'preserve-3d',
-        touchAction: 'none',
-      }}
-    >
-      <div className="relative h-full w-full" style={{ transformStyle: 'preserve-3d' }}>
+
+      const point = 'touches' in event ? event.touches[0] : event;
+      drag.current = {
+        active: true,
+        x: 0,
+        y: 0,
+        startX: point.clientX,
+        startY: point.clientY,
+      };
+
+      window.addEventListener('mousemove', handleGlobalMove as EventListener);
+      window.addEventListener('mouseup', handleGlobalEnd);
+      window.addEventListener('touchmove', handleGlobalMove as EventListener, {
+        passive: false,
+      });
+      window.addEventListener('touchend', handleGlobalEnd);
+    };
+
+    return (
+      <div
+        ref={wrapRef}
+        onMouseDown={handleStart}
+        onTouchStart={handleStart}
+        className={\`absolute left-0 top-0 h-full w-full \${
+          isInteractive ? 'cursor-grab active:cursor-grabbing' : ''
+        }\`}
+        style={{
+          transform: initial.transform,
+          zIndex: isPile ? 50 + offset : 300,
+          transformStyle: 'preserve-3d',
+          touchAction: 'none',
+        }}
+      >
+        <div
+          className="relative h-full w-full"
+          style={{ transformStyle: 'preserve-3d' }}
+        >
         <div
           ref={bottomRef}
           className="absolute bottom-0 left-0 w-full overflow-hidden bg-[#fffefb] shadow-[0_10px_24px_rgba(0,0,0,0.08)]"
@@ -652,51 +653,57 @@ const FoldingCard = forwardRef(function FoldingCard(
             backfaceVisibility: 'hidden',
           }}
         >
-          <div style={{ marginTop: -(SEGMENT_HEIGHT * 2) }}>
-            <FullLetterLayout letter={letter} isHidden={isHiddenText} />
-          </div>
-        </div>
-
-        <div
-          ref={midRef}
-          className="absolute left-0 w-full origin-bottom bg-[#eeeeec] shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
-          style={{
-            bottom: SEGMENT_HEIGHT,
-            height: SEGMENT_HEIGHT,
-            transform: 'rotateX(' + -initial.fold + 'deg)',
-            transformStyle: 'preserve-3d',
-            backfaceVisibility: 'hidden',
-          }}
-        >
-          <div className="absolute left-0 top-0 h-full w-full overflow-hidden">
-            <div style={{ marginTop: -SEGMENT_HEIGHT }}>
+            <div style={{ marginTop: -(SEGMENT_HEIGHT * 2) }}>
               <FullLetterLayout letter={letter} isHidden={isHiddenText} />
             </div>
           </div>
 
           <div
-            ref={topRef}
-            className="absolute left-0 w-full origin-bottom bg-[#fffefb] shadow-[0_12px_32px_rgba(0,0,0,0.1)]"
+            ref={midRef}
+            className="absolute left-0 w-full origin-bottom bg-[#eeeeec] shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
             style={{
-              bottom: '100%',
+              bottom: SEGMENT_HEIGHT,
               height: SEGMENT_HEIGHT,
-              transform: 'rotateX(' + initial.fold + 'deg)',
+              transform: \`rotateX(\${-initial.fold}deg)\`,
+              transformStyle: 'preserve-3d',
+              backfaceVisibility: 'hidden',
+            }}
+          >
+            <div className="absolute left-0 top-0 h-full w-full overflow-hidden">
+              <div style={{ marginTop: -SEGMENT_HEIGHT }}>
+                <FullLetterLayout letter={letter} isHidden={isHiddenText} />
+              </div>
+            </div>
+
+            <div
+              ref={topRef}
+              className="absolute left-0 w-full origin-bottom bg-[#fffefb] shadow-[0_12px_32px_rgba(0,0,0,0.1)]"
+              style={{
+                bottom: '100%',
+                height: SEGMENT_HEIGHT,
+              transform: \`rotateX(\${initial.fold}deg)\`,
               transformStyle: 'preserve-3d',
               backfaceVisibility: 'hidden',
               clipPath: getTopSegmentClipPath(),
             }}
           >
-            <div className="absolute left-0 top-0 h-full w-full overflow-hidden">
-              <FullLetterLayout letter={letter} isHidden={isHiddenText} />
+              <div className="absolute left-0 top-0 h-full w-full overflow-hidden">
+                <FullLetterLayout letter={letter} isHidden={isHiddenText} />
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-  );
-});
+    );
+  }
+);
 
-function ResetCascade({ letters, onDone }) {
+interface ResetCascadeProps {
+  letters: Letter[];
+  onDone?: () => void;
+}
+
+function ResetCascade({ letters, onDone }: ResetCascadeProps) {
   useEffect(() => {
     let cancelled = false;
 
@@ -704,10 +711,13 @@ function ResetCascade({ letters, onDone }) {
       const totalTime =
         (letters.length - 1) * RESET_CASCADE_STAGGER + RESET_CASCADE_DURATION;
       await new Promise((resolve) => setTimeout(resolve, totalTime));
-      if (!cancelled && onDone) onDone();
+      if (!cancelled) {
+        onDone?.();
+      }
     }
 
     run();
+
     return () => {
       cancelled = true;
     };
@@ -718,46 +728,26 @@ function ResetCascade({ letters, onDone }) {
       {letters.map((letter, index) => {
         const fromIndex = letters.length - 1 - index;
         const toIndex = index;
-        const fromTransform =
-          'translate3d(' +
-          PILE_RIGHT_X +
-          'px, ' +
-          (PILE_Y - fromIndex * 12) +
-          'px, 0) scale(' +
-          (PILE_SCALE + fromIndex * 0.01) +
-          ') rotateX(' +
-          PILE_ROTATE_X +
-          'deg) rotateZ(0deg)';
-        const toTransform =
-          'translate3d(' +
-          PILE_LEFT_X +
-          'px, ' +
-          (PILE_Y - toIndex * 12) +
-          'px, 0) scale(' +
-          (PILE_SCALE + toIndex * 0.01) +
-          ') rotateX(' +
-          PILE_ROTATE_X +
-          'deg) rotateZ(0deg)';
+        const fromTransform = \`translate3d(\${PILE_RIGHT_X}px, \${PILE_Y - fromIndex * 12}px, 0) scale(\${PILE_SCALE + fromIndex * 0.01}) rotateX(\${PILE_ROTATE_X}deg) rotateZ(0deg)\`;
+        const toTransform = \`translate3d(\${PILE_LEFT_X}px, \${PILE_Y - toIndex * 12}px, 0) scale(\${PILE_SCALE + toIndex * 0.01}) rotateX(\${PILE_ROTATE_X}deg) rotateZ(0deg)\`;
 
         return (
           <div
-            key={'reset-' + letter.id}
+            key={\`reset-\${letter.id}\`}
             className="absolute left-0 top-0 h-full w-full"
             style={{
-              animation:
-                'resetSlideStraight ' +
-                RESET_CASCADE_DURATION +
-                'ms cubic-bezier(0.45, 0, 0.55, 1) ' +
-                index * RESET_CASCADE_STAGGER +
-                'ms forwards',
+              animation: \`resetSlideStraight \${RESET_CASCADE_DURATION}ms cubic-bezier(0.45, 0, 0.55, 1) \${index * RESET_CASCADE_STAGGER}ms forwards\`,
               transform: fromTransform,
               zIndex: 500 - index,
-              ['--from']: fromTransform,
-              ['--to']: toTransform,
+              '--from': fromTransform,
+              '--to': toTransform,
               transformStyle: 'preserve-3d',
-            }}
+            } as React.CSSProperties & Record<'--from' | '--to', string>}
           >
-            <div className="relative h-full w-full" style={{ transformStyle: 'preserve-3d' }}>
+            <div
+              className="relative h-full w-full"
+              style={{ transformStyle: 'preserve-3d' }}
+            >
               <div
                 className="absolute bottom-0 left-0 w-full overflow-hidden bg-[#fffefb] shadow-[0_2px_8px_rgba(0,0,0,0.08)]"
                 style={{ height: SEGMENT_HEIGHT }}
@@ -772,7 +762,7 @@ function ResetCascade({ letters, onDone }) {
                 style={{
                   bottom: SEGMENT_HEIGHT,
                   height: SEGMENT_HEIGHT,
-                  transform: 'rotateX(' + -FOLDED_FOLD + 'deg)',
+                  transform: \`rotateX(\${-FOLDED_FOLD}deg)\`,
                   transformStyle: 'preserve-3d',
                   backfaceVisibility: 'hidden',
                 }}
@@ -788,7 +778,7 @@ function ResetCascade({ letters, onDone }) {
                   style={{
                     bottom: '100%',
                     height: SEGMENT_HEIGHT,
-                    transform: 'rotateX(' + FOLDED_FOLD + 'deg)',
+                    transform: \`rotateX(\${FOLDED_FOLD}deg)\`,
                     transformStyle: 'preserve-3d',
                     backfaceVisibility: 'hidden',
                     clipPath: 'polygon(2% 0%, 98% 0%, 100% 100%, 0% 100%)',
@@ -808,23 +798,26 @@ function ResetCascade({ letters, onDone }) {
 }
 
 export default function FoldingLetters() {
-  const [leftStack, setLeftStack] = useState([...PAGES.slice(1)].reverse());
-  const [rightStack, setRightStack] = useState([]);
-  const [activeLetter, setActiveLetter] = useState({
+  const [leftStack, setLeftStack] = useState<Letter[]>(() => [
+    ...PAGES.slice(1),
+  ].reverse());
+  const [rightStack, setRightStack] = useState<Letter[]>([]);
+  const [activeLetter, setActiveLetter] = useState<ActiveLetter | null>(() => ({
     ...PAGES[0],
     state: 'active',
     from: 'left',
-  });
-  const [outgoingTransition, setOutgoingTransition] = useState(null);
+  }));
+  const [outgoingTransition, setOutgoingTransition] =
+    useState<OutgoingTransition | null>(null);
   const [isResetting, setIsResetting] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
-  const activeRef = useRef(null);
-  const outgoingRef = useRef(null);
+  const activeRef = useRef<FoldingCardHandle | null>(null);
+  const outgoingRef = useRef<FoldingCardHandle | null>(null);
   const transitionKeyRef = useRef(0);
-  const returnTimeoutRef = useRef(null);
+  const returnTimeoutRef = useRef<number | null>(null);
 
   const toLetter = useCallback(
-    (letter) => ({
+    (letter: ActiveLetter | Letter): Letter => ({
       id: letter.id,
       greeting: letter.greeting,
       signature: letter.signature,
@@ -834,23 +827,27 @@ export default function FoldingLetters() {
   );
 
   const handleNavigate = useCallback(
-    (result) => {
+    (result: NavigateResult) => {
       if (result === 'entered') {
         setIsBusy(false);
-        setActiveLetter((previous) => (previous ? { ...previous, state: 'active' } : null));
+        setActiveLetter((previous) =>
+          previous ? { ...previous, state: 'active' } : null
+        );
         return;
       }
 
-      if (!activeLetter) return;
+      if (!activeLetter) {
+        return;
+      }
 
       const currentLetter = toLetter(activeLetter);
 
       if (result === 'right') {
-        setRightStack((previous) => previous.concat(currentLetter));
+        setRightStack((previous) => [...previous, currentLetter]);
 
         if (leftStack.length === 0) {
           setActiveLetter(null);
-          setTimeout(() => setIsResetting(true), 150);
+          window.setTimeout(() => setIsResetting(true), 150);
           return;
         }
 
@@ -860,7 +857,7 @@ export default function FoldingLetters() {
         return;
       }
 
-      setLeftStack((previous) => previous.concat(currentLetter));
+      setLeftStack((previous) => [...previous, currentLetter]);
 
       const nextLetter = rightStack[rightStack.length - 1];
       if (!nextLetter) {
@@ -908,20 +905,26 @@ export default function FoldingLetters() {
   }, []);
 
   useEffect(() => {
-    if (!outgoingTransition) return;
+    if (!outgoingTransition) {
+      return;
+    }
 
     const frameId = window.requestAnimationFrame(() => {
-      outgoingRef.current && outgoingRef.current.exit(outgoingTransition.exitSide);
+      outgoingRef.current?.exit(outgoingTransition.exitSide);
     });
 
     return () => window.cancelAnimationFrame(frameId);
   }, [outgoingTransition]);
 
-  const handleOutgoingNavigate = useCallback((result) => {
-    if (result === 'entered') return;
+  const handleOutgoingNavigate = useCallback((result: NavigateResult) => {
+    if (result === 'entered') {
+      return;
+    }
 
     setOutgoingTransition((current) => {
-      if (!current || current.exitSide !== result) return current;
+      if (!current || current.exitSide !== result) {
+        return current;
+      }
 
       if (current.startsReset) {
         window.setTimeout(() => setIsResetting(true), 150);
@@ -932,8 +935,10 @@ export default function FoldingLetters() {
   }, []);
 
   const startButtonTransition = useCallback(
-    (side) => {
-      if (!activeLetter || isBusy || isResetting) return;
+    (side: PileSide) => {
+      if (!activeLetter || isBusy || isResetting) {
+        return;
+      }
 
       const currentLetter = toLetter(activeLetter);
 
@@ -949,7 +954,7 @@ export default function FoldingLetters() {
           currentStackHeight: rightStack.length,
           startsReset: !nextLetter,
         });
-        setRightStack((previous) => previous.concat(currentLetter));
+        setRightStack((previous) => [...previous, currentLetter]);
 
         if (!nextLetter) {
           setActiveLetter(null);
@@ -962,7 +967,9 @@ export default function FoldingLetters() {
       }
 
       const nextLetter = rightStack[rightStack.length - 1];
-      if (!nextLetter) return;
+      if (!nextLetter) {
+        return;
+      }
 
       setIsBusy(true);
       setOutgoingTransition({
@@ -972,7 +979,7 @@ export default function FoldingLetters() {
         pileSide: activeLetter.from,
         currentStackHeight: leftStack.length,
       });
-      setLeftStack((previous) => previous.concat(currentLetter));
+      setLeftStack((previous) => [...previous, currentLetter]);
       setRightStack((previous) => previous.slice(0, -1));
       setActiveLetter({ ...nextLetter, state: 'entering', from: 'right' });
     },
@@ -984,7 +991,10 @@ export default function FoldingLetters() {
   };
 
   const handlePrev = () => {
-    if (rightStack.length === 0) return;
+    if (rightStack.length === 0) {
+      return;
+    }
+
     startButtonTransition('left');
   };
 
@@ -1010,28 +1020,40 @@ export default function FoldingLetters() {
       <div className="pointer-events-none absolute inset-x-0 top-[46%] z-[400] flex -translate-y-1/2 justify-between px-10">
         <button
           onClick={handlePrev}
-          className={
-            'pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border border-black/5 bg-white/90 shadow-[0_12px_24px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.05)] backdrop-blur transition-all ' +
-            (rightStack.length === 0 || isResetting || isBusy
+          className={\`pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border border-black/5 bg-white/90 shadow-[0_12px_24px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.05)] backdrop-blur transition-all \${
+            rightStack.length === 0 || isResetting || isBusy
               ? 'cursor-not-allowed opacity-20'
-              : 'hover:scale-110 hover:shadow-md active:scale-95')
-          }
+              : 'hover:scale-110 hover:shadow-md active:scale-95'
+          }\`}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" strokeWidth="2.5">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#222"
+            strokeWidth="2.5"
+          >
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
 
         <button
           onClick={handleNext}
-          className={
-            'pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border border-black/5 bg-white/90 shadow-[0_12px_24px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.05)] backdrop-blur transition-all ' +
-            (isResetting || isBusy
+          className={\`pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border border-black/5 bg-white/90 shadow-[0_12px_24px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.05)] backdrop-blur transition-all \${
+            isResetting || isBusy
               ? 'cursor-not-allowed opacity-20'
-              : 'hover:scale-110 hover:shadow-md active:scale-95')
-          }
+              : 'hover:scale-110 hover:shadow-md active:scale-95'
+          }\`}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" strokeWidth="2.5">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#222"
+            strokeWidth="2.5"
+          >
             <path d="M9 18l6-6-6-6" />
           </svg>
         </button>
@@ -1041,7 +1063,7 @@ export default function FoldingLetters() {
         {!isResetting &&
           leftStack.map((letter, index) => (
             <FoldingCard
-              key={'left-' + letter.id}
+              key={\`left-\${letter.id}\`}
               letter={letter}
               isPile={true}
               pileSide="left"
@@ -1054,7 +1076,7 @@ export default function FoldingLetters() {
         {!isResetting &&
           rightStack.map((letter, index) => (
             <FoldingCard
-              key={'right-' + letter.id}
+              key={\`right-\${letter.id}\`}
               letter={letter}
               isPile={true}
               pileSide="right"
@@ -1064,11 +1086,13 @@ export default function FoldingLetters() {
             />
           ))}
 
-        {isResetting && <ResetCascade letters={[...PAGES].reverse()} onDone={finishReset} />}
+        {isResetting && (
+          <ResetCascade letters={[...PAGES].reverse()} onDone={finishReset} />
+        )}
 
         {!isResetting && outgoingTransition && (
           <FoldingCard
-            key={'outgoing-' + outgoingTransition.key + '-' + outgoingTransition.letter.id}
+            key={\`outgoing-\${outgoingTransition.key}-\${outgoingTransition.letter.id}\`}
             ref={outgoingRef}
             letter={outgoingTransition.letter}
             disableInteraction={true}
@@ -1080,14 +1104,18 @@ export default function FoldingLetters() {
 
         {!isResetting && activeLetter && (
           <FoldingCard
-            key={'active-' + activeLetter.id}
+            key={\`active-\${activeLetter.id}\`}
             ref={activeRef}
             letter={activeLetter}
             state={activeLetter.state}
             pileSide={activeLetter.from}
             onNavigate={handleNavigate}
-            currentStackHeight={activeLetter.from === 'left' ? rightStack.length : leftStack.length}
-            sourceStackHeight={activeLetter.from === 'left' ? leftStack.length : rightStack.length}
+            currentStackHeight={
+              activeLetter.from === 'left' ? rightStack.length : leftStack.length
+            }
+            sourceStackHeight={
+              activeLetter.from === 'left' ? leftStack.length : rightStack.length
+            }
           />
         )}
       </div>

@@ -625,14 +625,12 @@ function getPreviewScale(itemId: string, previewPanelWidth = 0): number {
     case "card-v1":
       return 0.58;
     case "masked-card-field-1":
-    case "claude-excel-modal-1":
       return 1;
     case "figma-canvas":
       if (!previewPanelWidth) return 1;
       return Math.min(Math.max((previewPanelWidth - 48) / 480, 0.62), 1.35);
     case "contact-page-1":
     case "hire-me-lanyard-1":
-    case "projects-curl-1":
       return 1;
     default:
       return 0.7;
@@ -693,19 +691,6 @@ function getPreviewFrameStyle(itemId: string): React.CSSProperties | undefined {
         boxSizing: "border-box",
         ["--hire-r3f-width" as string]: "100%",
         ["--hire-r3f-height" as string]: "100%",
-      };
-    case "projects-curl-1":
-      return {
-        display: "flex",
-        alignItems: "stretch",
-        justifyContent: "center",
-        alignSelf: "stretch",
-        width: "100%",
-        minHeight: "100%",
-        padding: 0,
-        borderRadius: 0,
-        background: "#ffffff",
-        boxSizing: "border-box",
       };
     default:
       return undefined;
@@ -913,17 +898,6 @@ export function LibraryWorkspace() {
           ["--hire-r3f-width" as string]: "100%",
           ["--hire-r3f-height" as string]: "100%",
         } as React.CSSProperties)
-      : selectedItem.id === "projects-curl-1"
-        ? ({
-            ["--preview-scale" as string]: 1,
-            ["--preview-content-width" as string]: "100%",
-            ["--preview-content-height" as string]: "100%",
-          } as React.CSSProperties)
-      : selectedItem.id === "claude-excel-modal-1"
-        ? ({
-            ["--preview-scale" as string]: 1,
-            ["--preview-content-width" as string]: "100%",
-          } as React.CSSProperties)
       : selectedItem.id === "contact-page-1"
         ? ({
             ["--preview-scale" as string]: 1,
@@ -1275,7 +1249,7 @@ export function LibraryWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [selectedItem.code.sourcePath]);
+  }, [selectedItem.id, selectedItem.code.sourcePath]);
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -1578,6 +1552,7 @@ export function LibraryWorkspace() {
   };
 
   const handleSelectItem = (item: ShowcaseItem) => {
+    if (item.id === selectedItemId) return;
     setSelectedItemId(item.id);
     setCopied(false);
     setSaveFeedback("");

@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 
 const RefinedGlassFolder: React.FC = () => {
@@ -129,27 +131,27 @@ const styles: { [key: string]: React.CSSProperties } = {
     width: '100%',
     height: '100%',
     position: 'relative',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    backdropFilter: 'blur(8px) saturate(180%)',
-    WebkitBackdropFilter: 'blur(8px) saturate(180%)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backdropFilter: 'blur(5px) saturate(115%)',
+    WebkitBackdropFilter: 'blur(5px) saturate(115%)',
     border: '1.5px solid rgba(255, 255, 255, 0.35)',
     overflow: 'hidden',
     // Glass UI with rounded top AND bottom edges (28px radius on all visible corners)
     clipPath: 'path("M 0 70 C 0 50 12 38 28 38 L 145 38 C 153 38 158 34 162 28 L 172 18 C 176 13 182 10 190 10 L 252 10 C 270 10 280 20 280 38 L 280 188 C 280 204 270 214 252 214 L 28 214 C 10 214 0 204 0 188 Z")',
-    boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.3), 0 8px 32px rgba(0,0,0,0.15)',
+    boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.08), 0 8px 32px rgba(0,0,0,0.15)',
   },
   glassGloss: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: '50%',
-    background: 'linear-gradient(180deg, rgba(255,255,255,0.15) 0%, transparent 100%)',
+    height: '100%',
+    background: 'linear-gradient(180deg, rgba(24,28,32,0.30) 0%, rgba(24,28,32,0.22) 50%, rgba(24,28,32,0.02) 85%, transparent 100%)',
   },
   glassGrain: {
     position: 'absolute',
     inset: 0,
-    opacity: 0.03,
+    opacity: 0.018,
     backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
   },
   groundShadow: {

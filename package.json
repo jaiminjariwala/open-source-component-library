@@ -7,8 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "predev": "node scripts/prepare-pdf-assets.mjs && node scripts/sync-contact-source.mjs",
-    "prebuild": "node scripts/prepare-pdf-assets.mjs && node scripts/sync-contact-source.mjs"
+    "predev": "node scripts/prepare-pdf-assets.mjs && node scripts/sync-contact-source.mjs && node scripts/sync-showcase-sources.mjs",
+    "prebuild": "node scripts/prepare-pdf-assets.mjs && node scripts/sync-contact-source.mjs && node scripts/sync-showcase-sources.mjs"
   },
   "dependencies": {
     "@babel/standalone": "^7.28.5",
