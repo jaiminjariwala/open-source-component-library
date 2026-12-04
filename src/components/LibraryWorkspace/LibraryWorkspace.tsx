@@ -37,6 +37,8 @@ import type {
   ShowcaseItem,
 } from "@/types";
 import workspaceStyles from "./LibraryWorkspace.module.css";
+import {WorkspaceSelect} from "./WorkspaceSelect";
+import {PermanentDeleteDialog} from "./PermanentDeleteDialog";
 
 const codeFontFamily =
   '"JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace';
@@ -745,6 +747,10 @@ export function LibraryWorkspace() {
   const [versionHistoryError, setVersionHistoryError] = useState("");
   const [isRestoringVersion, setIsRestoringVersion] = useState<string | null>(null);
   const [isDeletingVersion, setIsDeletingVersion] = useState<string | null>(null);
+  const [versionToDelete, setVersionToDelete] = useState<CommunityComponentVersionRow | null>(null);
+  const [componentToDelete, setComponentToDelete] = useState<ShowcaseItem | null>(null);
+  const [isDeletingComponent, setIsDeletingComponent] = useState(false);
+  const [componentDeleteError, setComponentDeleteError] = useState("");
   const [isCommunityAdmin, setIsCommunityAdmin] = useState(false);
   const [fetchedCodeTsx, setFetchedCodeTsx] = useState<string | null>(
     defaultSelectedItem.code.sourcePath ? null : defaultSelectedItem.code.tsx
@@ -1551,8 +1557,8 @@ export function LibraryWorkspace() {
     }
   };
 
-  const handleSelectItem = (item: ShowcaseItem) => {
-    if (item.id === selectedItemId) return;
+  const handleSelectItem = (item: ShowcaseItem, refresh = false) => {
+    if (item.id === selectedItemId && !refresh) return;
     setSelectedItemId(item.id);
     setCopied(false);
     setSaveFeedback("");
@@ -1696,36 +1702,26 @@ export function LibraryWorkspace() {
       return;
     }
 
-    const shouldDelete = window.confirm(
-      `Delete "${item.name}" from your components?`
-    );
-    if (!shouldDelete) return;
-
-    let deleteQuery = supabaseClient
-      .from("community_components")
-      .delete()
-      .eq("id", getCommunityRowId(item.id));
-
-    if (!isCommunityAdmin || item.ownerId === currentUserId) {
-      deleteQuery = deleteQuery.eq("owner_id", currentUserId);
-    }
-
-    const { error } = await deleteQuery;
-
-    if (error) {
-      window.alert(error.message);
-      return;
-    }
-
-    setOwnedCommunityItems((current) =>
-      current.filter((currentItem) => currentItem.id !== item.id)
-    );
-    setPublishedCommunityItems((current) =>
-      current.filter((currentItem) => currentItem.id !== item.id)
-    );
-
-    if (selectedItem.id === item.id) {
-      handleSelectItem(defaultSelectedItem);
+    setIsDeletingComponent(true);
+    setComponentDeleteError("");
+    try {
+      let deleteQuery = supabaseClient
+        .from("community_components")
+        .delete()
+        .eq("id", getCommunityRowId(item.id));
+      if (!isCommunityAdmin || item.ownerId === currentUserId) {
+        deleteQuery = deleteQuery.eq("owner_id", currentUserId);
+      }
+      const {error} = await deleteQuery;
+      if (error) throw error;
+      setOwnedCommunityItems(current => current.filter(currentItem => currentItem.id !== item.id));
+      setPublishedCommunityItems(current => current.filter(currentItem => currentItem.id !== item.id));
+      if (selectedItem.id === item.id) handleSelectItem(defaultSelectedItem);
+      setComponentToDelete(null);
+    } catch (error) {
+      setComponentDeleteError(error instanceof Error ? error.message : "Unable to delete this component.");
+    } finally {
+      setIsDeletingComponent(false);
     }
   };
 
@@ -1931,11 +1927,6 @@ export function LibraryWorkspace() {
       return;
     }
 
-    const shouldDelete = window.confirm(
-      `Delete version ${version.version_number} from this component history?`
-    );
-    if (!shouldDelete) return;
-
     setIsDeletingVersion(version.id);
 
     try {
@@ -1951,11 +1942,10 @@ export function LibraryWorkspace() {
 
       await loadVersionHistory(selectedItem.id);
     } catch (error) {
-      window.alert(
-        error instanceof Error ? error.message : "Unable to delete this version."
-      );
+      setVersionHistoryError(error instanceof Error ? error.message : "Unable to delete this version.");
     } finally {
       setIsDeletingVersion(null);
+      setVersionToDelete(null);
     }
   };
 
@@ -2006,7 +1996,7 @@ export function LibraryWorkspace() {
         viewerHasBookmarked: selectedItem.viewerHasBookmarked,
       };
       upsertCommunityItem(nextItem);
-      handleSelectItem(nextItem);
+      handleSelectItem(nextItem, true);
       await loadVersionHistory(nextItem.id);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : "Unable to restore this version.");
@@ -2193,7 +2183,7 @@ export function LibraryWorkspace() {
 
       upsertCommunityItem(nextItem);
 
-      handleSelectItem(nextItem);
+      handleSelectItem(nextItem, true);
       setIsComposerOpen(false);
     } catch (error) {
       setComposerError(error instanceof Error ? error.message : "Unable to save component.");
@@ -2401,7 +2391,7 @@ export function LibraryWorkspace() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteComponent(item)}
+                              onClick={() => {setComponentDeleteError(""); setComponentToDelete(item);}}
                               className={sidebarActionButtonClassName}
                             >
                               Delete
@@ -2509,7 +2499,7 @@ export function LibraryWorkspace() {
               {!isCleanPreviewMode && selectedItem.source === "community" ? (
                 <>
                   <button type="button" onClick={() => void handleToggleReaction("bookmark")} disabled={!currentUserId || !supportsCommunityFeatureSchema || isTogglingReaction === "bookmark"} aria-label="Bookmark component" className={elevatedSecondaryButtonClassName}><Bookmark size={13} strokeWidth={1.8} />{selectedItem.bookmarkCount ?? 0}</button>
-                  {canDeleteSelectedCommunityItem ? <button type="button" onClick={() => void handleDeleteComponent(selectedItem)} className={elevatedSecondaryButtonClassName}>Delete</button> : null}
+                  {canDeleteSelectedCommunityItem ? <button type="button" onClick={() => {setComponentDeleteError(""); setComponentToDelete(selectedItem);}} className={elevatedSecondaryButtonClassName}>Delete</button> : null}
                 </>
               ) : null}
               {!isCleanPreviewMode && currentUserId ? <button type="button" onClick={() => void handleForkItem(selectedItem)} disabled={isForkingComponent} className={`flex items-center gap-1 ${elevatedSecondaryButtonClassName}`}><GitFork size={13} strokeWidth={1.8} />{isForkingComponent ? "Forking" : "Fork"}</button> : null}
@@ -2755,7 +2745,7 @@ export function LibraryWorkspace() {
             <div className="flex items-center justify-between gap-4 border-b border-black/8 px-5 py-4">
               <div>
                 <div className="text-[18px] leading-none text-black">Version history</div>
-                <div className="mt-2 text-[13px] leading-[1.45] text-black/55">
+                <div className="mt-1 text-[13px] leading-[1.45] text-black/55">
                   Restore any previous saved version of this component.
                 </div>
               </div>
@@ -2832,7 +2822,7 @@ export function LibraryWorkspace() {
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                void handleDeleteVersion(version);
+                                setVersionToDelete(version);
                               }}
                               disabled={isDeletingVersion === version.id}
                               className="flex items-center rounded-lg border border-black/8 bg-[#F5F5F5] px-2 py-[5px] text-[13px] leading-[1.1] text-black transition-all duration-200 hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
@@ -2857,6 +2847,18 @@ export function LibraryWorkspace() {
           </div>
         </div>
       ) : null}
+
+      {componentToDelete && <PermanentDeleteDialog
+        busy={isDeletingComponent}
+        error={componentDeleteError}
+        onCancel={() => setComponentToDelete(null)}
+        onConfirm={() => {void handleDeleteComponent(componentToDelete);}}
+      />}
+      {versionToDelete && <PermanentDeleteDialog
+        busy={isDeletingVersion !== null}
+        onCancel={() => setVersionToDelete(null)}
+        onConfirm={() => {void handleDeleteVersion(versionToDelete);}}
+      />}
 
       {isComposerOpen ? (
         <div
@@ -2935,76 +2937,34 @@ export function LibraryWorkspace() {
                   />
                 </label>
 
-                <label className="block">
+                <div className="block">
                   <div className="mb-2 text-[13px] leading-none text-black/55">
                     Status
                   </div>
-                  <select
-                    value={composerState.status}
-                    onChange={(event) =>
-                      handleComposerFieldChange(
-                        "status",
-                        event.target.value as ComponentStatus
-                      )
-                    }
-                    className="w-full rounded-lg border border-black/10 bg-white px-3 py-2.5 text-[15px] leading-[1.2] text-black outline-none transition-colors focus:border-black/25"
-                  >
-                    <option value="draft">draft</option>
-                    <option value="published">published</option>
-                  </select>
+                  <WorkspaceSelect<ComponentStatus> label="Status" value={composerState.status} onChange={value => handleComposerFieldChange("status", value)} options={[{value: "draft", label: "Draft"}, {value: "published", label: "Published"}]} />
                   <div className="mt-2 text-[12px] leading-[1.5] text-black/48">
-                    `draft` means only you should see it in My Components. `published`
-                    means everyone can see it in the public community list.
+                    Drafts are private. Published components appear in the community.
                   </div>
-                  <div className="mt-1 text-[12px] leading-[1.5] text-black/48">
-                    For now, choose `draft` first while testing. Once you&apos;re happy,
-                    use `published`.
-                  </div>
-                </label>
+                </div>
 
-                <label className="block">
+                <div className="block">
                   <div className="mb-2 text-[13px] leading-none text-black/55">
                     Format
                   </div>
-                  <select
-                    value={composerState.mode}
-                    onChange={(event) =>
-                      handleComposerFieldChange(
-                        "mode",
-                        event.target.value as ComponentComposerMode
-                      )
-                    }
-                    className="w-full rounded-lg border border-black/10 bg-white px-3 py-2.5 text-[15px] leading-[1.2] text-black outline-none transition-colors focus:border-black/25"
-                  >
-                    <option value="react">react component</option>
-                    <option value="html">html / css / js</option>
-                  </select>
-                </label>
+                  <WorkspaceSelect<ComponentComposerMode> label="Format" value={composerState.mode} onChange={value => handleComposerFieldChange("mode", value)} options={[{value: "react", label: "React component"}, {value: "html", label: "HTML / CSS / JS"}]} />
+                </div>
 
-                <label className="block">
+                <div className="block">
                   <div className="mb-2 text-[13px] leading-none text-black/55">
                     Language
                   </div>
-                  <select
-                    value={composerState.language}
-                    onChange={(event) =>
-                      handleComposerFieldChange(
-                        "language",
-                        event.target.value as ComponentCodeLanguage
-                      )
-                    }
-                    className="w-full rounded-lg border border-black/10 bg-white px-3 py-2.5 text-[15px] leading-[1.2] text-black outline-none transition-colors focus:border-black/25"
-                    disabled={composerState.mode === "html"}
-                  >
-                    <option value="typescript">typescript</option>
-                    <option value="javascript">javascript</option>
-                  </select>
+                  <WorkspaceSelect<ComponentCodeLanguage> label="Language" value={composerState.language} onChange={value => handleComposerFieldChange("language", value)} options={[{value: "typescript", label: "TypeScript"}, {value: "javascript", label: "JavaScript"}]} disabled={composerState.mode === "html"} />
                   <div className="mt-2 text-[12px] leading-[1.5] text-black/48">
                     {composerState.mode === "html"
                       ? "HTML mode uses html, css, and optional javascript."
                       : "React mode uses tsx or js as the primary code tab."}
                   </div>
-                </label>
+                </div>
 
                 <label className="block md:col-span-2">
                   <div className="mb-2 text-[13px] leading-none text-black/55">
