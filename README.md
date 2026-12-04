@@ -4,6 +4,8 @@ A curated component showcase that evolved from a static gallery into a three-pan
 
 [Explore the live playground](https://component-library-six-eta.vercel.app) · Click a preview to watch the full-resolution recording.
 
+### Components in action
+
 | Contact Me (Mail) Card | Folding Letters |
 | --- | --- |
 | [![Contact Me (Mail) Card demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-contact-mail-card_ey1nau.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-contact-mail-card_ey1nau.mp4) | [![Folding Letters demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-folding-letters_pndhej.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-folding-letters_pndhej.mp4) |
@@ -12,6 +14,18 @@ A curated component showcase that evolved from a static gallery into a three-pan
 | --- | --- |
 | [![Figma Canvas demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-figma-canvas_onuwum.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-figma-canvas_onuwum.mp4) | [![Glass Folder demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-glass-folder_uxjitx.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-glass-folder_uxjitx.mp4) |
 
+
+### Build with the community
+
+Create and publish a component, fork it into your own design, restore earlier versions, and explore the community workspace.
+
+| Create & publish | Fork, customize & bookmark |
+| --- | --- |
+| [![Create & publish demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-create-publish_ah0bvf.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-create-publish_ah0bvf.mp4) | [![Fork, customize & bookmark demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-fork-remix_e5nl2w.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-fork-remix_e5nl2w.mp4) |
+
+| Version history: restore & delete | Browse, search & reuse |
+| --- | --- |
+| [![Version history: restore & delete demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-version-history_lx1atp.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-version-history_lx1atp.mp4) | [![Browse, search & reuse demo](https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-browse-reuse_fxhgth.webp)](https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-browse-reuse_fxhgth.mp4) |
 
 The project started as a clean, read-only component library for previewing custom UI work. It now supports community-authored components, personal drafts, bookmarks, forks, inline code editing, version history, and Supabase-backed persistence while preserving the original curated component collection.
 

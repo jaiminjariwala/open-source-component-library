@@ -1,6 +1,6 @@
 {
   "cloudName": "deodbdaxc",
-  "published": "2026-12-03",
+  "published": "2026-12-04",
   "demos": [
     {
       "id": "contact-mail-card",
@@ -13,7 +13,8 @@
       "height": 1784,
       "durationSeconds": 25.967,
       "bytes": 5813249,
-      "sha256": "17d7ce4f92bc170917d773c13a59db319a8b65786f528d90038733db96166aaa"
+      "sha256": "17d7ce4f92bc170917d773c13a59db319a8b65786f528d90038733db96166aaa",
+      "category": "component"
     },
     {
       "id": "folding-letters",
@@ -26,7 +27,8 @@
       "height": 1784,
       "durationSeconds": 14,
       "bytes": 2723638,
-      "sha256": "7dfa87afc1256a2d1973e5d03090ae4cefbdefb279f03441ce9903718b8a8a66"
+      "sha256": "7dfa87afc1256a2d1973e5d03090ae4cefbdefb279f03441ce9903718b8a8a66",
+      "category": "component"
     },
     {
       "id": "figma-canvas",
@@ -39,7 +41,8 @@
       "height": 1784,
       "durationSeconds": 10,
       "bytes": 2598994,
-      "sha256": "cf18065123b56901d1116d0b548e65a7c542dcd0f50c3e4dc766d16c19039cf3"
+      "sha256": "cf18065123b56901d1116d0b548e65a7c542dcd0f50c3e4dc766d16c19039cf3",
+      "category": "component"
     },
     {
       "id": "glass-folder",
@@ -52,7 +55,64 @@
       "height": 1784,
       "durationSeconds": 4.967,
       "bytes": 601196,
-      "sha256": "bcc79dcd6c62b8d95a76345cd1df24cc087fc4e6bf95b61f466c5fb8599e558f"
+      "sha256": "bcc79dcd6c62b8d95a76345cd1df24cc087fc4e6bf95b61f466c5fb8599e558f",
+      "category": "component"
+    },
+    {
+      "id": "create-publish",
+      "label": "Create & publish",
+      "category": "feature",
+      "publicId": "component-library-feature-create-publish_ah0bvf",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-create-publish_ah0bvf.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-create-publish_ah0bvf.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-feature-create-publish_ah0bvf.jpg",
+      "width": 2632,
+      "height": 1820,
+      "durationSeconds": 18.0,
+      "bytes": 1673351,
+      "sha256": "d0d8806db1d25fa4a5e93d666044151aeb01ac6df0a516cda3f1d63f815fa6c6"
+    },
+    {
+      "id": "fork-remix",
+      "label": "Fork, customize & bookmark",
+      "category": "feature",
+      "publicId": "component-library-feature-fork-remix_e5nl2w",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-fork-remix_e5nl2w.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-fork-remix_e5nl2w.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-feature-fork-remix_e5nl2w.jpg",
+      "width": 2632,
+      "height": 1820,
+      "durationSeconds": 17.13,
+      "bytes": 1059030,
+      "sha256": "4cece0bde56b73f71739cb813c81d15b50a495df8995224d7654ddca2d40794f"
+    },
+    {
+      "id": "version-history",
+      "label": "Version history: restore & delete",
+      "category": "feature",
+      "publicId": "component-library-feature-version-history_lx1atp",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-version-history_lx1atp.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-version-history_lx1atp.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-feature-version-history_lx1atp.jpg",
+      "width": 2704,
+      "height": 1828,
+      "durationSeconds": 25.77,
+      "bytes": 1662129,
+      "sha256": "2455d7ee8b0070984bcc2d60598744f0e37bac491debb80c6d84b854ebfa5e79"
+    },
+    {
+      "id": "browse-reuse",
+      "label": "Browse, search & reuse",
+      "category": "feature",
+      "publicId": "component-library-feature-browse-reuse_fxhgth",
+      "videoUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/component-library-feature-browse-reuse_fxhgth.mp4",
+      "previewUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/w_720,fps_10,fl_awebp,fl_animated,e_loop/component-library-feature-browse-reuse_fxhgth.webp",
+      "posterUrl": "https://res.cloudinary.com/deodbdaxc/video/upload/so_0,w_1340/component-library-feature-browse-reuse_fxhgth.jpg",
+      "width": 2632,
+      "height": 1820,
+      "durationSeconds": 11.33,
+      "bytes": 522086,
+      "sha256": "d2bccbf450cb2c59de10ed015634a86bea2589ae53a0fcc521da2c90255cfd30"
     }
   ]
 }
